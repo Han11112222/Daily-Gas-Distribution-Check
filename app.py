@@ -1789,6 +1789,21 @@ def run_tab2_analysis():
         df = df.dropna(subset=["일자"])
         return df
 
+    def _get_latest_data_month() -> int:
+        """탭1(공급실적 관리)의 최신 데이터 월을 반환.
+        tab1_df가 있으면 실적>0인 최신 날짜의 월을,
+        없으면 현재 한국시간 월을 반환."""
+        now_month = datetime.now(timezone(timedelta(hours=9))).month
+        if 'tab1_df' in st.session_state and st.session_state.tab1_df is not None:
+            t1 = st.session_state.tab1_df
+            if '실적(GJ)' in t1.columns and '날짜' in t1.columns:
+                valid = t1[t1['실적(GJ)'] > 0]
+                if not valid.empty:
+                    latest = pd.to_datetime(valid['날짜']).max()
+                    if pd.notna(latest):
+                        return latest.month
+        return now_month
+
     def render_section_selector_daily(long_df, title, key_prefix):
         st.markdown(f"#### ✅ {title} 기준 선택")
         if long_df.empty:
@@ -1798,8 +1813,8 @@ def run_tab2_analysis():
         default_year = pick_default_year_2026(years_all)
         c1, c2, c3 = st.columns([1.2, 1.2, 1.6])
         with c1: sel_year = st.selectbox("기준 연도", years_all, index=years_all.index(default_year), key=f"{key_prefix}year")
-        # 기본값: 현재 월 (한국시간 기준)
-        default_month = datetime.now(timezone(timedelta(hours=9))).month
+        # 기본값: 탭1 최신 데이터 월과 동기화 (데이터 없으면 현재 월)
+        default_month = _get_latest_data_month()
         with c2: sel_month = st.selectbox("기준 월", list(range(1, 13)), index=default_month - 1, key=f"{key_prefix}month")
         with c3: st.markdown(f"<div style='padding-top:28px;font-size:14px;color:#666;'>집계 기준: <b>당월(일별)</b></div>", unsafe_allow_html=True)
         st.markdown(f"<div style='margin-top:-4px;font-size:13px;color:#666;'>선택 기준: <b>{sel_year}년 {sel_month}월</b></div>", unsafe_allow_html=True)
