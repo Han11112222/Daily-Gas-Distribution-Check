@@ -504,6 +504,114 @@ def build_abnormal_figure(st_m: dict) -> go.Figure:
     return fig
 
 
+# ─────────────────────────────────────────────────────────
+# [NEW] 일일 계획 vs 실적 4분면 (1일 → 현재, 하루씩 움직이는 그래프)
+#  - 가로 = 일일계획(GJ), 세로 = 일별실적(GJ), 대각선(y=x) = 실적이 계획과 같은 선
+#  - 대각선 위 = 계획 초과(파랑), 아래 = 계획 미달(빨강)
+#  - 십자선 = 이번 달 일일계획 평균 → 4개 구역 (고수요일/저수요일 × 계획 초과/미달)
+# ─────────────────────────────────────────────────────────
+def build_daily_quadrant_figure(q: pd.DataFrame, month_label: str) -> go.Figure:
+    """q: 열 [일, 계획, 실적] (GJ). 일 순서대로 한 점씩 쌓이며 움직이는 애니메이션 그래프"""
+    q = q.sort_values("일").reset_index(drop=True)
+    C_OVER, C_UNDER, C_TRAIL = "#2563EB", "#E5484D", "#94A3B8"
+    lo = float(min(q["계획"].min(), q["실적"].min())) * 0.94
+    hi = float(max(q["계획"].max(), q["실적"].max())) * 1.06
+    cx = float(q["계획"].mean())                                   # 십자선 = 이번 달 일일계획 평균
+    q["편차"] = q["실적"] - q["계획"]
+    q["달성률"] = np.where(q["계획"] > 0, q["실적"] / q["계획"] * 100, np.nan)
+    q["색"] = np.where(q["편차"] >= 0, C_OVER, C_UNDER)
+    hover = ("<b>%{customdata[0]}일</b><br>계획 %{x:,.0f} GJ<br>실적 %{y:,.0f} GJ"
+             "<br>편차 %{customdata[1]:+,.0f} GJ (%{customdata[2]:.1f}%)<extra></extra>")
+
+    def cd(d):
+        return np.column_stack([d["일"], d["편차"], d["달성률"]])
+
+    def frame_traces(k):
+        d = q.iloc[:k]
+        last = q.iloc[k - 1:k]
+        trail = go.Scatter(x=d["계획"], y=d["실적"], mode="lines+markers+text",
+                           text=[f"{int(v)}" for v in d["일"]], textposition="top center",
+                           textfont=dict(size=10, color="#64748B"),
+                           line=dict(color=C_TRAIL, width=1.6, dash="dot"),
+                           marker=dict(size=9, color=list(d["색"]), opacity=0.55, line=dict(color="white", width=1)),
+                           customdata=cd(d), hovertemplate=hover, showlegend=False)
+        now = go.Scatter(x=last["계획"], y=last["실적"], mode="markers",
+                         marker=dict(size=22, color=list(last["색"]), line=dict(color="white", width=3)),
+                         customdata=cd(last), hovertemplate=hover, showlegend=False)
+        return [trail, now]
+
+    def note(k):
+        d = q.iloc[:k]
+        r = q.iloc[k - 1]
+        n_over = int((d["편차"] >= 0).sum())
+        cum_rate = d["실적"].sum() / d["계획"].sum() * 100 if d["계획"].sum() > 0 else 0
+        col = C_OVER if r["편차"] >= 0 else C_UNDER
+        txt = (f"<b>{month_label} {int(r['일'])}일</b>  계획 {r['계획']:,.0f} → 실적 {r['실적']:,.0f} GJ "
+               f"(<span style='color:{col}'><b>{r['편차']:+,.0f} GJ</b></span>)"
+               f"<br><span style='font-size:13px;color:#475569'>누적 달성률 <b>{cum_rate:.1f}%</b> · "
+               f"계획 초과 {n_over}일 / 미달 {k - n_over}일</span>")
+        return dict(xref="paper", yref="paper", x=0.0, y=1.0, xanchor="left", yanchor="bottom", showarrow=False,
+                    align="left", text=txt, font=dict(size=16, color="#111827"))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="실적 = 계획",
+                             line=dict(color="#111827", width=2), hoverinfo="skip", showlegend=False))
+    t0 = frame_traces(1)
+    for t in t0:
+        fig.add_trace(t)
+
+    # 배경: 대각선 위(계획 초과)=연한 파랑, 아래(미달)=연한 빨강
+    fig.add_shape(type="path", path=f"M {lo},{lo} L {hi},{hi} L {lo},{hi} Z", fillcolor="rgba(37,99,235,0.07)",
+                  line=dict(width=0), layer="below")
+    fig.add_shape(type="path", path=f"M {lo},{lo} L {hi},{hi} L {hi},{lo} Z", fillcolor="rgba(229,72,77,0.07)",
+                  line=dict(width=0), layer="below")
+    fig.add_vline(x=cx, line_dash="dot", line_color="rgba(100,116,139,0.6)")
+    fig.add_hline(y=cx, line_dash="dot", line_color="rgba(100,116,139,0.6)")
+    fig.add_annotation(x=hi, y=lo, xref="x", yref="y", text="<b>계획 미달 ▼</b>", showarrow=False,
+                       xanchor="right", yanchor="bottom", font=dict(size=14, color=C_UNDER))
+    fig.add_annotation(x=lo, y=hi, xref="x", yref="y", text="<b>계획 초과 ▲</b>", showarrow=False,
+                       xanchor="left", yanchor="top", font=dict(size=14, color=C_OVER))
+    fig.add_annotation(x=hi, y=cx, xref="x", yref="y", text=f"계획 평균 {cx:,.0f}", showarrow=False,
+                       xanchor="right", yanchor="bottom", font=dict(size=11, color="#64748B"))
+    fig.add_annotation(x=lo + (hi - lo) * 0.02, y=lo + (hi - lo) * 0.02, xref="x", yref="y", text="저수요일", showarrow=False,
+                       xanchor="left", yanchor="bottom", font=dict(size=12, color="#94A3B8"))
+    fig.add_annotation(x=hi - (hi - lo) * 0.02, y=hi - (hi - lo) * 0.02, xref="x", yref="y", text="고수요일", showarrow=False,
+                       xanchor="right", yanchor="top", font=dict(size=12, color="#94A3B8"))
+    fig.update_layout(annotations=list(fig.layout.annotations) + [note(1)])
+
+    n = len(q)
+    static_ann = list(fig.layout.annotations)[:-1]
+    frames = []
+    for k in range(1, n + 1):
+        frames.append(go.Frame(name=str(int(q.iloc[k - 1]["일"])), data=frame_traces(k), traces=[1, 2],
+                               layout=dict(annotations=static_ann + [note(k)])))
+    fig.frames = frames
+
+    fig.update_layout(
+        height=700, plot_bgcolor="white", margin=dict(l=10, r=10, t=80, b=10),
+        xaxis=dict(title="일일계획 (GJ)", range=[lo, hi], tickformat=",", gridcolor="rgba(148,163,184,0.20)",
+                   zeroline=False, showline=False, tickfont=dict(color="#80868B", size=11)),
+        yaxis=dict(title="일별실적 (GJ)", range=[lo, hi], tickformat=",", gridcolor="rgba(148,163,184,0.20)",
+                   zeroline=False, showline=False, tickfont=dict(color="#80868B", size=11),
+                   scaleanchor="x", scaleratio=1, constrain="domain"),
+        updatemenus=[dict(type="buttons", direction="left", x=0.0, y=-0.02, xanchor="left", yanchor="top",
+                          pad=dict(t=0, r=10), showactive=False,
+                          buttons=[
+                              dict(label="▶ 재생", method="animate",
+                                   args=[None, dict(frame=dict(duration=900, redraw=True), transition=dict(duration=600, easing="cubic-in-out"),
+                                                    fromcurrent=True, mode="immediate")]),
+                              dict(label="⏸ 멈춤", method="animate",
+                                   args=[[None], dict(frame=dict(duration=0, redraw=False), mode="immediate", transition=dict(duration=0))]),
+                          ])],
+        sliders=[dict(active=0, x=0.2, len=0.8, y=-0.02, yanchor="top", pad=dict(t=0, b=0),
+                      currentvalue=dict(prefix="📅 ", suffix="일까지", font=dict(size=14)),
+                      steps=[dict(method="animate", label=str(int(d)),
+                                  args=[[str(int(d))], dict(mode="immediate", frame=dict(duration=0, redraw=True),
+                                                            transition=dict(duration=300))]) for d in q["일"]])],
+    )
+    return fig
+
+
 def render_abnormal_section(st_m, month: int, same_window: bool, upto_day: int):
     """[열량 실적 하단] 이상기온 판별 상세 (한국가스공사 기준)"""
     st.header(f"🚨 {month}월 이상기온 판별 상세 (한국가스공사 기준)")
@@ -2499,6 +2607,17 @@ def run_tab2_analysis():
         else:
             st.info("비교할 누적 데이터가 없습니다.")
         
+        if not this_df.empty and plan_curve_x:
+            _q = pd.merge(this_df[["일", act_col]], pd.DataFrame({"일": plan_curve_x, "계획": plan_curve_y}), on="일", how="inner")
+            _q["실적"] = _q[act_col] / 1000.0
+            _q = _q[(_q["계획"] > 0) & (_q["실적"] > 0)][["일", "계획", "실적"]]
+            if len(_q) >= 2:
+                st.markdown("### 🎯 일일 계획 vs 실적 위치 (1일 → 현재)")
+                st.caption("▶ 재생을 누르면 1일부터 오늘까지 하루씩 점이 움직입니다. 대각선 위(파랑)=계획 초과, 아래(빨강)=계획 미달, "
+                           "점선 십자 = 이번 달 일일계획 평균(오른쪽 위 = 고수요일). 큰 점 = 그날, 작은 점·점선 = 지난 궤적, 숫자 = 일.")
+                plotly_show(build_daily_quadrant_figure(_q, f"{sel_month}월"), use_container_width=True,
+                            config={"displaylogo": False}, key=f"{key_prefix}quad_daily")
+
         if not this_df.empty and plan_curve_x:
             st.markdown("### 🧮 일일계획 대비 편차")
             plan_sub = pd.DataFrame({'일': plan_curve_x, 'plan_gj': plan_curve_y})
