@@ -1889,11 +1889,25 @@ def run_tab2_analysis():
         )
         pivot_df = pivot_df.reindex(list(range(1, 32)))
 
+        # 일자별 평균(선택 연도 범위의 같은 날짜 평균) — 평균 행을 붙이기 전에 계산
+        day_avg = pivot_df.mean(axis=1)
+
+        # 연도별 월평균(맨 아래 행)
         avg_series = filtered_df.groupby("연도")["평균기온(℃)"].mean()
         pivot_df.loc["평균"] = avg_series
 
         pivot_df.index = pivot_df.index.astype(str)
         pivot_df.columns = pivot_df.columns.astype(str)
+
+        # 맨 오른쪽 '평균' 열 추가 (우측 하단 칸은 선택 범위 전체 평균)
+        pivot_df["평균"] = day_avg.tolist() + [filtered_df["평균기온(℃)"].mean()]
+
+        # 마우스를 올렸을 때 보일 이름 ('평균' 칸은 '평균년·평균일'로 나오지 않게 따로 지정)
+        hover_names = [
+            [f"{'선택연도 평균' if c == '평균' else c + '년'} {sel_m}월 {'월평균' if d == '평균' else d + '일'}"
+             for c in pivot_df.columns]
+            for d in pivot_df.index
+        ]
 
         fig_heatmap = px.imshow(
             pivot_df,
@@ -1913,8 +1927,12 @@ def run_tab2_analysis():
         )
         fig_heatmap.update_traces(
             textfont=dict(size=14),
-            hovertemplate="<b>%{x}년 " + str(sel_m) + "월 %{y}일</b><br>🌡️ 평균기온: %{z:.1f}℃<extra></extra>"
+            customdata=hover_names,
+            hovertemplate="<b>%{customdata}</b><br>🌡️ 평균기온: %{z:.1f}℃<extra></extra>"
         )
+        # 평균 행·열 구분선
+        fig_heatmap.add_vline(x=len(pivot_df.columns) - 1.5, line_width=3, line_color="black")
+        fig_heatmap.add_hline(y=len(pivot_df.index) - 1.5, line_width=3, line_color="black")
 
         plotly_show(fig_heatmap, use_container_width=True)
         st.caption(f"{sel_m}월 기준 · 선택연도 {yr_range[0]}~{yr_range[1]}")
