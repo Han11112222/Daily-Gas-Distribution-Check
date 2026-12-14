@@ -612,107 +612,6 @@ def build_daily_quadrant_figure(q: pd.DataFrame, month_label: str) -> go.Figure:
     return fig
 
 
-# ─────────────────────────────────────────────────────────
-# [NEW] 연도별 같은 날짜 비교: 기온(가로) × 공급량(세로) — 연도마다 점 하나가 1일 → 현재까지 함께 움직임
-#  - 같은 기온에서 올해 점이 과거 연도보다 아래에 있으면 '기온 영향을 빼도 사용량이 줄었다'는 뜻
-# ─────────────────────────────────────────────────────────
-def build_year_temp_supply_figure(data: dict, sel_year: int, month_label: str, fit_xy=None) -> go.Figure:
-    """data: {연도: DataFrame[일, 기온, 공급(GJ)]} (같은 월). 일 순서대로 연도별 점이 함께 움직이는 애니메이션"""
-    years = sorted(data)
-    days = sorted({int(d) for y in years for d in data[y]["일"]})
-    pastel = ["#9DB7E3", "#B7A9E6", "#E9A5B6", "#9FCFAA", "#E3C77E", "#9CC6D6", "#D3B49C"]
-    colors = {}
-    pi = 0
-    for y in years:
-        if y == sel_year:
-            colors[y] = "#2563EB"
-        elif y == sel_year - 1:
-            colors[y] = "#6B7280"
-        else:
-            colors[y] = pastel[pi % len(pastel)]
-            pi += 1
-    allx = np.concatenate([data[y]["기온"].to_numpy(float) for y in years])
-    ally = np.concatenate([data[y]["공급"].to_numpy(float) for y in years])
-    xr = [float(np.nanmin(allx)) - 1.0, float(np.nanmax(allx)) + 1.0]
-    yr_ = [float(np.nanmin(ally)) * 0.93, float(np.nanmax(ally)) * 1.07]
-
-    def upto(y, d):
-        t = data[y]
-        return t[t["일"] <= d]
-
-    def traces_for(d):
-        out = []
-        for y in years:
-            t = upto(y, d)
-            n = len(t)
-            is_sel = (y == sel_year)
-            if not is_sel:                      # 과거 연도는 '그날의 점' 하나만 (궤적은 올해만 → 화면이 복잡해지지 않게)
-                t = t.iloc[-1:]
-                n = len(t)
-            sizes = [5] * max(n - 1, 0) + ([20 if is_sel else 15] if n else [])
-            labels = [""] * max(n - 1, 0) + ([f"<b>{y}</b>"] if n else [])
-            out.append(go.Scatter(
-                x=t["기온"], y=t["공급"], mode="lines+markers+text", name=f"{y}년",
-                text=labels, textposition="top center", textfont=dict(size=13 if is_sel else 11, color=colors[y]),
-                line=dict(color=colors[y], width=1.8 if is_sel else 0, dash="dot"),
-                marker=dict(size=sizes, color=colors[y], opacity=1.0 if is_sel else 0.8, line=dict(color="white", width=2 if is_sel else 1)),
-                customdata=np.column_stack([t["일"]]) if n else None,
-                hovertemplate=f"<b>{y}년 %{{customdata[0]}}일</b><br>평균기온 %{{x:.1f}}℃<br>공급량 %{{y:,.0f}} GJ<extra></extra>",
-                legendrank=(0 if is_sel else 10 + y % 100)))
-        return out
-
-    def note(d):
-        cur = data.get(sel_year)
-        r = cur[cur["일"] == d] if cur is not None else None
-        prev = data.get(sel_year - 1)
-        pr = prev[prev["일"] == d] if prev is not None else None
-        if r is None or r.empty:
-            return dict(xref="paper", yref="paper", x=0, y=1, xanchor="left", yanchor="bottom", showarrow=False,
-                        text=f"<b>{month_label} {d}일</b>", font=dict(size=16))
-        t0, s0 = float(r["기온"].iloc[0]), float(r["공급"].iloc[0])
-        txt = f"<b>{month_label} {d}일</b>  {sel_year}년 {t0:.1f}℃ · {s0:,.0f} GJ"
-        if pr is not None and not pr.empty:
-            t1, s1 = float(pr["기온"].iloc[0]), float(pr["공급"].iloc[0])
-            ds = s0 - s1
-            col = "#2563EB" if ds >= 0 else "#E5484D"
-            txt += (f"<br><span style='font-size:13px;color:#475569'>작년 같은 날 {t1:.1f}℃ · {s1:,.0f} GJ → "
-                    f"기온 {t0 - t1:+.1f}℃, 공급량 <span style='color:{col}'><b>{ds:+,.0f} GJ ({ds / s1 * 100:+.1f}%)</b></span></span>")
-        return dict(xref="paper", yref="paper", x=0, y=1, xanchor="left", yanchor="bottom", showarrow=False,
-                    align="left", text=txt, font=dict(size=16, color="#111827"))
-
-    fig = go.Figure()
-    n_static = 0
-    if fit_xy is not None:
-        fig.add_trace(go.Scatter(x=fit_xy[0], y=fit_xy[1], mode="lines", name="기온-공급량 추세(3차)",
-                                 line=dict(color="rgba(148,163,184,0.7)", width=3), hoverinfo="skip", legendrank=5))
-        n_static = 1
-    first = traces_for(days[0])
-    for t in first:
-        fig.add_trace(t)
-    idx = list(range(n_static, n_static + len(years)))
-    fig.update_layout(annotations=[note(days[0])])
-    fig.frames = [go.Frame(name=str(d), data=traces_for(d), traces=idx, layout=dict(annotations=[note(d)])) for d in days]
-    fig.update_layout(
-        height=700, plot_bgcolor="white", margin=dict(l=10, r=120, t=85, b=60),
-        legend=dict(orientation="v", yanchor="top", y=1.0, xanchor="left", x=1.01, font=dict(size=12)),
-        xaxis=dict(title="일 평균기온 (℃)", range=xr, gridcolor="rgba(148,163,184,0.20)", zeroline=False, tickfont=dict(color="#80868B", size=11)),
-        yaxis=dict(title="일 공급량 (GJ)", range=yr_, tickformat=",", gridcolor="rgba(148,163,184,0.20)", zeroline=False,
-                   tickfont=dict(color="#80868B", size=11)),
-        updatemenus=[dict(type="buttons", direction="left", x=0.0, y=-0.1, xanchor="left", yanchor="top", pad=dict(t=0, r=10), showactive=False,
-                          buttons=[dict(label="▶ 재생", method="animate",
-                                        args=[None, dict(frame=dict(duration=1100, redraw=True), transition=dict(duration=700, easing="cubic-in-out"),
-                                                         fromcurrent=True, mode="immediate")]),
-                                   dict(label="⏸ 멈춤", method="animate",
-                                        args=[[None], dict(frame=dict(duration=0, redraw=False), mode="immediate", transition=dict(duration=0))])])],
-        sliders=[dict(active=0, x=0.2, len=0.8, y=-0.1, yanchor="top", pad=dict(t=0, b=0),
-                      currentvalue=dict(prefix="📅 ", suffix="일까지", font=dict(size=14)),
-                      steps=[dict(method="animate", label=str(d),
-                                  args=[[str(d)], dict(mode="immediate", frame=dict(duration=0, redraw=True), transition=dict(duration=300))])
-                             for d in days])],
-    )
-    return fig
-
-
 def render_abnormal_section(st_m, month: int, same_window: bool, upto_day: int):
     """[열량 실적 하단] 이상기온 판별 상세 (한국가스공사 기준)"""
     st.header(f"🚨 {month}월 이상기온 판별 상세 (한국가스공사 기준)")
@@ -2718,28 +2617,6 @@ def run_tab2_analysis():
                            "점선 십자 = 이번 달 일일계획 평균(오른쪽 위 = 고수요일). 큰 점 = 그날, 작은 점·점선 = 지난 궤적, 숫자 = 일.")
                 plotly_show(build_daily_quadrant_figure(_q, f"{sel_month}월"), use_container_width=True,
                             config={"displaylogo": False}, key=f"{key_prefix}quad_daily")
-
-        if not this_df.empty and len(past_years) > 0:
-            _cut = int(this_df["일"].max())
-            _yd = {}
-            for _y in sorted(set(past_years + [sel_year])):
-                _t = df_all[(df_all["연"] == _y) & (df_all["월"] == sel_month) & (df_all["일"] <= _cut)]
-                _t = _t[(_t[act_col] > 0) & _t["평균기온(℃)"].notna()]
-                if len(_t) >= 1:
-                    _yd[_y] = pd.DataFrame({"일": _t["일"].astype(int).values, "기온": _t["평균기온(℃)"].astype(float).values,
-                                            "공급": (_t[act_col] / 1000.0).astype(float).values}).sort_values("일")
-            if sel_year in _yd and len(_yd) >= 2 and _cut >= 2:
-                st.markdown(f"### 🏃 {sel_month}월 연도별 같은 날짜 비교 — 기온 × 공급량 (1일 → {_cut}일)")
-                st.caption("▶ 재생하면 연도별 점이 같은 날짜끼리 함께 움직입니다. 큰 파란 점 = 올해, 회색 = 작년, 연한 색 = 그 이전 연도. "
-                           "회색 굵은 선 = 전체 연도의 기온-공급량 추세. 같은 기온에서 올해 점이 아래에 있으면 기온 영향을 빼도 사용량이 줄었다는 뜻입니다.")
-                _fx = np.concatenate([v["기온"].to_numpy() for v in _yd.values()])
-                _fy = np.concatenate([v["공급"].to_numpy() for v in _yd.values()])
-                _fit = None
-                if len(_fx) >= 10:
-                    _xs = np.linspace(_fx.min(), _fx.max(), 120)
-                    _fit = (_xs, np.poly1d(np.polyfit(_fx, _fy, 3))(_xs))
-                plotly_show(build_year_temp_supply_figure(_yd, sel_year, f"{sel_month}월", _fit), use_container_width=True,
-                            config={"displaylogo": False}, key=f"{key_prefix}yr_temp_supply")
 
         if not this_df.empty and plan_curve_x:
             st.markdown("### 🧮 일일계획 대비 편차")
