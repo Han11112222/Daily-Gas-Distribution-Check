@@ -510,17 +510,24 @@ def build_abnormal_figure(st_m: dict) -> go.Figure:
 #  - 대각선 위 = 계획 초과(파랑), 아래 = 계획 미달(빨강)
 #  - 십자선 = 이번 달 일일계획 평균 → 4개 구역 (고수요일/저수요일 × 계획 초과/미달)
 # ─────────────────────────────────────────────────────────
-def build_daily_quadrant_figure(q: pd.DataFrame, month_label: str) -> go.Figure:
+def build_daily_quadrant_figure(q: pd.DataFrame, month_label: str, cumulative: bool = False) -> go.Figure:
     """q: 열 [일, 계획, 실적] (GJ). 일 순서대로 한 점씩 쌓이며 움직이는 애니메이션 그래프"""
     q = q.sort_values("일").reset_index(drop=True)
     C_OVER, C_UNDER, C_TRAIL = "#2563EB", "#E5484D", "#94A3B8"
-    lo = float(min(q["계획"].min(), q["실적"].min())) * 0.94
-    hi = float(max(q["계획"].max(), q["실적"].max())) * 1.06
+    q["일_계획"], q["일_실적"] = q["계획"], q["실적"]
+    if cumulative:                                   # 누적: 1일부터 그날까지의 합계로 바꿔서 그림
+        q["계획"], q["실적"] = q["계획"].cumsum(), q["실적"].cumsum()
+        lo = 0.0
+        hi = float(max(q["계획"].max(), q["실적"].max())) * 1.06
+    else:
+        lo = float(min(q["계획"].min(), q["실적"].min())) * 0.94
+        hi = float(max(q["계획"].max(), q["실적"].max())) * 1.06
     cx = float(q["계획"].mean())                                   # 십자선 = 이번 달 일일계획 평균
     q["편차"] = q["실적"] - q["계획"]
+    _pre = "누적 " if cumulative else ""
     q["달성률"] = np.where(q["계획"] > 0, q["실적"] / q["계획"] * 100, np.nan)
     q["색"] = np.where(q["편차"] >= 0, C_OVER, C_UNDER)
-    hover = ("<b>%{customdata[0]}일</b><br>계획 %{x:,.0f} GJ<br>실적 %{y:,.0f} GJ"
+    hover = ("<b>%{customdata[0]}일" + ("까지 누적" if cumulative else "") + "</b><br>" + _pre + "계획 %{x:,.0f} GJ<br>" + _pre + "실적 %{y:,.0f} GJ"
              "<br>편차 %{customdata[1]:+,.0f} GJ (%{customdata[2]:.1f}%)<extra></extra>")
 
     def cd(d):
@@ -543,13 +550,19 @@ def build_daily_quadrant_figure(q: pd.DataFrame, month_label: str) -> go.Figure:
     def note(k):
         d = q.iloc[:k]
         r = q.iloc[k - 1]
-        n_over = int((d["편차"] >= 0).sum())
-        cum_rate = d["실적"].sum() / d["계획"].sum() * 100 if d["계획"].sum() > 0 else 0
+        n_over = int((d["일_실적"] >= d["일_계획"]).sum())
+        cum_rate = d["일_실적"].sum() / d["일_계획"].sum() * 100 if d["일_계획"].sum() > 0 else 0
         col = C_OVER if r["편차"] >= 0 else C_UNDER
-        txt = (f"<b>{month_label} {int(r['일'])}일</b>  계획 {r['계획']:,.0f} → 실적 {r['실적']:,.0f} GJ "
-               f"(<span style='color:{col}'><b>{r['편차']:+,.0f} GJ</b></span>)"
-               f"<br><span style='font-size:13px;color:#475569'>누적 달성률 <b>{cum_rate:.1f}%</b> · "
-               f"계획 초과 {n_over}일 / 미달 {k - n_over}일</span>")
+        if cumulative:
+            txt = (f"<b>{month_label} 1~{int(r['일'])}일 누적</b>  계획 {r['계획']:,.0f} → 실적 {r['실적']:,.0f} GJ "
+                   f"(<span style='color:{col}'><b>{r['편차']:+,.0f} GJ</b></span>)"
+                   f"<br><span style='font-size:13px;color:#475569'>누적 달성률 <b>{cum_rate:.1f}%</b> · "
+                   f"하루 기준 계획 초과 {n_over}일 / 미달 {k - n_over}일</span>")
+        else:
+            txt = (f"<b>{month_label} {int(r['일'])}일</b>  계획 {r['계획']:,.0f} → 실적 {r['실적']:,.0f} GJ "
+                   f"(<span style='color:{col}'><b>{r['편차']:+,.0f} GJ</b></span>)"
+                   f"<br><span style='font-size:13px;color:#475569'>누적 달성률 <b>{cum_rate:.1f}%</b> · "
+                   f"계획 초과 {n_over}일 / 미달 {k - n_over}일</span>")
         return dict(xref="paper", yref="paper", x=0.0, y=1.0, xanchor="left", yanchor="bottom", showarrow=False,
                     align="left", text=txt, font=dict(size=16, color="#111827"))
 
@@ -565,18 +578,20 @@ def build_daily_quadrant_figure(q: pd.DataFrame, month_label: str) -> go.Figure:
                   line=dict(width=0), layer="below")
     fig.add_shape(type="path", path=f"M {lo},{lo} L {hi},{hi} L {hi},{lo} Z", fillcolor="rgba(229,72,77,0.07)",
                   line=dict(width=0), layer="below")
-    fig.add_vline(x=cx, line_dash="dot", line_color="rgba(100,116,139,0.6)")
-    fig.add_hline(y=cx, line_dash="dot", line_color="rgba(100,116,139,0.6)")
+    if not cumulative:
+        fig.add_vline(x=cx, line_dash="dot", line_color="rgba(100,116,139,0.6)")
+        fig.add_hline(y=cx, line_dash="dot", line_color="rgba(100,116,139,0.6)")
     fig.add_annotation(x=hi, y=lo, xref="x", yref="y", text="<b>계획 미달 ▼</b>", showarrow=False,
                        xanchor="right", yanchor="bottom", font=dict(size=14, color=C_UNDER))
     fig.add_annotation(x=lo, y=hi, xref="x", yref="y", text="<b>계획 초과 ▲</b>", showarrow=False,
                        xanchor="left", yanchor="top", font=dict(size=14, color=C_OVER))
-    fig.add_annotation(x=hi, y=cx, xref="x", yref="y", text=f"계획 평균 {cx:,.0f}", showarrow=False,
-                       xanchor="right", yanchor="bottom", font=dict(size=11, color="#64748B"))
-    fig.add_annotation(x=lo + (hi - lo) * 0.02, y=lo + (hi - lo) * 0.02, xref="x", yref="y", text="저수요일", showarrow=False,
-                       xanchor="left", yanchor="bottom", font=dict(size=12, color="#94A3B8"))
-    fig.add_annotation(x=hi - (hi - lo) * 0.02, y=hi - (hi - lo) * 0.02, xref="x", yref="y", text="고수요일", showarrow=False,
-                       xanchor="right", yanchor="top", font=dict(size=12, color="#94A3B8"))
+    if not cumulative:
+        fig.add_annotation(x=hi, y=cx, xref="x", yref="y", text=f"계획 평균 {cx:,.0f}", showarrow=False,
+                           xanchor="right", yanchor="bottom", font=dict(size=11, color="#64748B"))
+        fig.add_annotation(x=lo + (hi - lo) * 0.02, y=lo + (hi - lo) * 0.02, xref="x", yref="y", text="저수요일", showarrow=False,
+                           xanchor="left", yanchor="bottom", font=dict(size=12, color="#94A3B8"))
+        fig.add_annotation(x=hi - (hi - lo) * 0.02, y=hi - (hi - lo) * 0.02, xref="x", yref="y", text="고수요일", showarrow=False,
+                           xanchor="right", yanchor="top", font=dict(size=12, color="#94A3B8"))
     fig.update_layout(annotations=list(fig.layout.annotations) + [note(1)])
 
     n = len(q)
@@ -589,9 +604,9 @@ def build_daily_quadrant_figure(q: pd.DataFrame, month_label: str) -> go.Figure:
 
     fig.update_layout(
         height=700, plot_bgcolor="white", margin=dict(l=10, r=10, t=80, b=10),
-        xaxis=dict(title="일일계획 (GJ)", range=[lo, hi], tickformat=",", gridcolor="rgba(148,163,184,0.20)",
+        xaxis=dict(title=("누적 계획 (GJ)" if cumulative else "일일계획 (GJ)"), range=[lo, hi], tickformat=",", gridcolor="rgba(148,163,184,0.20)",
                    zeroline=False, showline=False, tickfont=dict(color="#80868B", size=11)),
-        yaxis=dict(title="일별실적 (GJ)", range=[lo, hi], tickformat=",", gridcolor="rgba(148,163,184,0.20)",
+        yaxis=dict(title=("누적 실적 (GJ)" if cumulative else "일별실적 (GJ)"), range=[lo, hi], tickformat=",", gridcolor="rgba(148,163,184,0.20)",
                    zeroline=False, showline=False, tickfont=dict(color="#80868B", size=11),
                    scaleanchor="x", scaleratio=1, constrain="domain"),
         updatemenus=[dict(type="buttons", direction="left", x=0.0, y=-0.02, xanchor="left", yanchor="top",
@@ -2613,10 +2628,18 @@ def run_tab2_analysis():
             _q = _q[(_q["계획"] > 0) & (_q["실적"] > 0)][["일", "계획", "실적"]]
             if len(_q) >= 2:
                 st.markdown("### 🎯 일일 계획 vs 실적 위치 (1일 → 현재)")
-                st.caption("▶ 재생을 누르면 1일부터 오늘까지 하루씩 점이 움직입니다. 대각선 위(파랑)=계획 초과, 아래(빨강)=계획 미달, "
-                           "점선 십자 = 이번 달 일일계획 평균(오른쪽 위 = 고수요일). 큰 점 = 그날, 작은 점·점선 = 지난 궤적, 숫자 = 일.")
-                plotly_show(build_daily_quadrant_figure(_q, f"{sel_month}월"), use_container_width=True,
-                            config={"displaylogo": False}, key=f"{key_prefix}quad_daily")
+                _qmode = st.radio("보기 방식", ["하루씩", "누적"], horizontal=True, key=f"{key_prefix}quad_mode",
+                                  label_visibility="collapsed")
+                _cum = (_qmode == "누적")
+                if _cum:
+                    st.caption("▶ 재생을 누르면 1일부터 그날까지 '누적 계획'과 '누적 실적'이 하루씩 쌓이며 점이 움직입니다. "
+                               "검은 대각선 = 누적 실적이 누적 계획과 같은 선, 아래(빨강) = 누적 미달, 위(파랑) = 누적 초과. "
+                               "점이 대각선에서 멀어질수록 누적 차이가 커지고, 원점에서 오른쪽 위로 뻗어 가는 궤적의 기울기가 달성률을 보여줍니다.")
+                else:
+                    st.caption("▶ 재생을 누르면 1일부터 오늘까지 하루씩 점이 움직입니다. 대각선 위(파랑)=계획 초과, 아래(빨강)=계획 미달, "
+                               "점선 십자 = 이번 달 일일계획 평균(오른쪽 위 = 고수요일). 큰 점 = 그날, 작은 점·점선 = 지난 궤적, 숫자 = 일.")
+                plotly_show(build_daily_quadrant_figure(_q, f"{sel_month}월", _cum), use_container_width=True,
+                            config={"displaylogo": False}, key=f"{key_prefix}quad_daily_{'cum' if _cum else 'day'}")
 
         if not this_df.empty and plan_curve_x:
             st.markdown("### 🧮 일일계획 대비 편차")
