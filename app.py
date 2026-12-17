@@ -4032,10 +4032,8 @@ def run_tab4_integrated():
                 if show_exp:
                     rem_arr[cur_i] = rem_v
                     tops[cur_i] = a_cur + rem_v
-                    lab_y[cur_i] = max(a_cur + rem_v, plan_month)
-                    labels[cur_i] = f"예상 {a_cur + rem_v:,.0f}<br>계획대비 {(a_cur + rem_v) / plan_month * 100:.1f}%"
+                    labels[cur_i] = f"<b>예상 {a_cur + rem_v:,.0f} ({(a_cur + rem_v) / plan_month * 100:.1f}%)</b>"
                 elif full_month:
-                    lab_y[cur_i] = max(a_cur, plan_month)
                     labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_month * 100:.1f}%"
                 elif plan_to_date > 0:
                     labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_to_date * 100:.1f}%"
@@ -4054,8 +4052,8 @@ def run_tab4_integrated():
                 pl_line = plan_month if full_month else plan_to_date
                 fig4.add_shape(type="line", x0=cur_i - 0.38, x1=cur_i + 0.38, y0=pl_line, y1=pl_line,
                                line=dict(color="#E5484D", width=2.6, dash="dot"), xref="x", yref="y")
-                fig4.add_annotation(x=cur_i - 0.4, y=pl_line, text="월 계획", showarrow=False, xanchor="right",
-                                    font=dict(size=11, color="#E5484D"))
+                fig4.add_annotation(x=cur_i, y=pl_line, text=f"<b>월 계획 {pl_line:,.0f}</b>", showarrow=False,
+                                    xanchor="center", yanchor="bottom", yshift=3, font=dict(size=11, color="#E5484D"))
             tmin, tmax = min(tmp_v), max(tmp_v)
             span = max(tmax - tmin, 2.0) / 0.3
             lo = tmin - 0.12 * span
