@@ -3518,10 +3518,10 @@ def run_tab3_contract():
 # ==============================================================================
 T4_CSS = """
 <style>
-[data-testid="stAppViewContainer"] { background: #0B1220; }
+[data-testid="stAppViewContainer"] { background: #E9EEF6; }
 [data-testid="stHeader"] { background: transparent; }
-.t4-title { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; color: #F1F5F9; margin: 0; line-height: 1.15; }
-.t4-sub { color: #94A3B8; font-size: 0.95rem; margin: 4px 0 14px 0; }
+.t4-title { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; color: #0F172A; margin: 0; line-height: 1.15; }
+.t4-sub { color: #64748B; font-size: 0.95rem; margin: 4px 0 14px 0; }
 .t4-card { background: #FFFFFF; border: 1px solid #E1E8F2; border-radius: 18px; padding: 16px 18px; min-height: 160px; box-sizing: border-box;
            box-shadow: 0 2px 8px rgba(30,64,175,0.05); }
 .t4-card { transition: transform .18s ease, box-shadow .18s ease; position: relative; z-index: 1; transform-origin: center center; }
@@ -3572,8 +3572,7 @@ div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; bord
 .t4-rank .d { flex: 1; }
 .t4-sens { font-size: 0.8rem; color: #475569; line-height: 1.7; border-top: 1px solid #EDF1F7; padding: 8px 0 14px; margin-top: 2px; }
 /* 알약(pill) 선택 */
-.st-key-t4_month label p { color: #CBD5E1; }
-.t4-foot { color: #94A3B8; font-size: 0.8rem; }
+.t4-foot { color: #64748B; font-size: 0.8rem; }
 .st-key-t4_metric div[role="radiogroup"] { gap: 4px; background: #FFFFFF; padding: 4px; border-radius: 22px; width: fit-content;
     border: 1px solid #E1E8F2; }
 .st-key-t4_metric label { background: transparent; border-radius: 18px; padding: 4px 16px; margin: 0; }
