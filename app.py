@@ -3544,10 +3544,10 @@ div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; bord
 .t4-psub { color: #64748B; font-size: 0.8rem; margin-bottom: 2px; }
 .t4-bar-wrap { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #EDF1F7; }
 .t4-bar-name { width: 38px; font-weight: 700; font-size: 0.88rem; color: #0F172A; }
-.t4-bar-bg { flex: 1; height: 18px; position: relative; }
+.t4-bar-bg { flex: 1; height: 22px; position: relative; }
 .t4-bar-p, .t4-bar-a { position: absolute; left: 0; border-radius: 9px; }
 .t4-bar-p { top: 0; height: 100%; width: 80%; background: #EEF3FB; box-shadow: inset 0 0 0 1.5px #C3D0E6; }
-.t4-bar-a { top: 3px; height: 12px; }
+.t4-bar-a { top: 5px; height: 12px; }
 .t4-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.74rem; color: #64748B; margin: 2px 0 6px 0; }
 .t4-leg i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 5px; vertical-align: middle; }
 .t4-bar-txt { width: 250px; text-align: right; font-size: 0.8rem; color: #475569; white-space: nowrap; }
@@ -3742,9 +3742,9 @@ def run_tab4_integrated():
     with b1:
         with st.container(key="t4p_plan"):
             st.markdown(f'<div class="t4-ptitle">{yr}년 월별 계획 진행</div>'
-                        '<div class="t4-leg"><span><i style="background:#EEF3FB;box-shadow:inset 0 0 0 1.5px #C3D0E6"></i>계획(테두리 칸 = 100%)</span>'
+                        '<div class="t4-leg"><span><i style="background:#EEF3FB;box-shadow:inset 0 0 0 1.5px #C3D0E6"></i>계획(테두리 칸 = 100%, 칸 밖으로 나오면 초과)</span>'
                         '<span><i style="background:linear-gradient(90deg,#60A5FA,#1D4ED8)"></i>실적</span>'
-                        '<span><i style="background:linear-gradient(90deg,#BAE6FD,#38BDF8)"></i>계획 초과분(칸 밖으로 나옴)</span>'
+                        ''
                         '<span><i style="background:linear-gradient(90deg,#FDE3B6,#F59E0B)"></i>지난 달 계획 미달</span></div>',
                         unsafe_allow_html=True)
             ydata = data[data["날짜"].dt.year == yr]
@@ -3765,11 +3765,7 @@ def run_tab4_integrated():
                 else:
                     late = month_end <= last_day and pct < 100
                     aw = min(a_sum / p_sum * PW, 99.5)
-                    if a_sum > p_sum:
-                        cut = PW / aw * 100
-                        fill = (f"linear-gradient(90deg,#60A5FA 0%,#1D4ED8 {cut:.1f}%,"
-                                f"#BAE6FD {cut:.1f}%,#38BDF8 100%)")
-                    elif late:
+                    if late and a_sum <= p_sum:
                         fill = "linear-gradient(90deg,#FDE3B6 0%,#F59E0B 100%)"
                     else:
                         fill = "linear-gradient(90deg,#60A5FA 0%,#1D4ED8 100%)"
