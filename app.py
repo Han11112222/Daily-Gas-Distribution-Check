@@ -3524,8 +3524,8 @@ T4_CSS = """
 .t4-sub { color: #64748B; font-size: 0.95rem; margin: 4px 0 14px 0; }
 .t4-card { background: #FFFFFF; border: 1px solid #E1E8F2; border-radius: 18px; padding: 16px 18px; min-height: 160px; box-sizing: border-box;
            box-shadow: 0 2px 8px rgba(30,64,175,0.05); }
-.t4-card { transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease; position: relative; cursor: default; }
-.t4-card:hover { transform: translateY(-6px) scale(1.06); box-shadow: 0 20px 40px rgba(30,64,175,0.28); z-index: 10; }
+.t4-card { transition: transform .18s ease, box-shadow .18s ease; position: relative; z-index: 1; transform-origin: center center; }
+.t4-card:hover { transform: scale(1.3); z-index: 50; box-shadow: 0 14px 32px rgba(31,42,68,.22); }
 .t4-flex { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .t4-r { text-align: right; min-width: 128px; }
 .t4-r .rl { font-size: 0.78rem; color: #64748B; }
