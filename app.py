@@ -3514,7 +3514,7 @@ def run_tab3_contract():
 # ==============================================================================
 # [탭 4] 통합분석 — 탭1(공급실적 관리) · 탭2(공급량 분석)의 핵심 지표를 한 화면에 요약
 #  구성: 제목/내보내기 → 지표·기준월 선택 → KPI 4개(일간·월간·연간 달성률, 평균기온)
-#        → 월 일별 추이(좌) + 연도별 같은 기간 누적(우) → 월별 계획 진행 · 기온구간별 공급량 · Top5
+#        → 월 일별 추이(좌) + 연도별 같은 기간 누적(우) → 월별 계획 진행 · 기온구간별 공급량 → 연도별 누적 비교(예상 실적)
 # ==============================================================================
 T4_CSS = """
 <style>
@@ -3543,10 +3543,10 @@ div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; bord
 .t4-psub { color: #64748B; font-size: 0.8rem; margin-bottom: 2px; }
 .t4-bar-wrap { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid #EDF1F7; }
 .t4-bar-name { width: 38px; font-weight: 700; font-size: 0.88rem; color: #0F172A; }
-.t4-bar-bg { flex: 1; height: 12px; background: #EEF2F8; border-radius: 8px; overflow: hidden; position: relative; }
+.t4-bar-bg { flex: 1; height: 14px; background: #EEF2F8; border-radius: 9px; overflow: hidden; position: relative;
+             box-shadow: inset 0 1px 2px rgba(15,23,42,0.06); }
 .t4-bar-p, .t4-bar-a { position: absolute; left: 0; top: 0; height: 100%; border-radius: 8px; }
-.t4-bar-p { background: #C3D4F1; }
-.t4-bar-mk { position: absolute; top: 0; height: 100%; width: 2px; background: #0F172A; margin-left: -2px; }
+.t4-bar-p { background: linear-gradient(90deg, #E3ECFB 0%, #BFD2F2 100%); }
 .t4-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.74rem; color: #64748B; margin: 2px 0 6px 0; }
 .t4-leg i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 5px; vertical-align: middle; }
 .t4-bar-txt { width: 250px; text-align: right; font-size: 0.8rem; color: #475569; white-space: nowrap; }
@@ -3735,14 +3735,14 @@ def run_tab4_integrated():
             st.plotly_chart(style(fig2), use_container_width=True, config=cfg)
 
     st.write("")
-    b1, b2, b3 = st.columns([3, 2, 2])
+    b1, b2 = st.columns([3, 2])
 
     # ── 하단 좌: 월별 계획 진행 ──
     with b1:
         with st.container(key="t4p_plan"):
             st.markdown(f'<div class="t4-ptitle">{yr}년 월별 계획 진행</div>'
                         '<div class="t4-leg"><span><i style="background:#C3D4F1"></i>계획</span><span><i style="background:#2563EB"></i>실적</span>'
-                        '<span><i style="background:#7DB2FF"></i>계획 초과분(검은 선=계획 위치)</span><span><i style="background:#E5484D"></i>지난 달 계획 미달</span></div>',
+                        '<span><i style="background:#7DB2FF"></i>계획 초과분(색이 바뀌는 지점=계획 위치)</span><span><i style="background:#E5484D"></i>지난 달 계획 미달</span></div>',
                         unsafe_allow_html=True)
             ydata = data[data["날짜"].dt.year == yr]
             rows_html = ""
@@ -3762,12 +3762,15 @@ def run_tab4_integrated():
                     txt = f"계획 {p_sum:,.0f} GJ"
                 else:
                     late = month_end <= last_day and pct < 100
-                    if a_sum > p_sum:      # 초과분은 밝은 파랑 + 계획 위치 표시선
-                        fill = f"linear-gradient(90deg,#2563EB {p_sum / a_sum * 100:.1f}%,#7DB2FF {p_sum / a_sum * 100:.1f}%)"
-                        mk = f'<div class="t4-bar-mk" style="left:{pw:.1f}%"></div>'
+                    mk = ""
+                    if a_sum > p_sum:      # 계획까지는 파랑, 초과분은 하늘색 그라데이션
+                        cut = p_sum / a_sum * 100
+                        fill = (f"linear-gradient(90deg,#60A5FA 0%,#1D4ED8 {cut:.1f}%,"
+                                f"#A5D8FF {cut:.1f}%,#38BDF8 100%)")
+                    elif late:
+                        fill = "linear-gradient(90deg,#FCA5A5 0%,#E5484D 100%)"
                     else:
-                        fill = "#E5484D" if late else "#2563EB"
-                        mk = ""
+                        fill = "linear-gradient(90deg,#60A5FA 0%,#1D4ED8 100%)"
                     layers = (f'<div class="t4-bar-p" style="width:{pw:.1f}%"></div>'
                               f'<div class="t4-bar-a" style="width:{aw:.1f}%;background:{fill}"></div>{mk}')
                     txt = f"{a_sum:,.0f} / {p_sum:,.0f} GJ · {pct:.1f}%"
@@ -3778,7 +3781,7 @@ def run_tab4_integrated():
             else:
                 st.info("계획 데이터가 없어 표시할 수 없습니다. (구글시트 H·I열 확인)")
 
-    # ── 하단 중: 기온 구간별 평균 공급량 + 1℃ 민감도 ──
+    # ── 하단 우: 기온 구간별 평균 공급량 + 1℃ 민감도 ──
     with b2:
         with st.container(key="t4p_band"):
             st.markdown('<div class="t4-ptitle">기온 구간별 평균 공급량</div>'
@@ -3801,28 +3804,14 @@ def run_tab4_integrated():
                                for nm, lo, hi in [("0~5", 0, 5), ("5~10", 5, 10), ("10~15", 10, 15)])
                 st.markdown(f'<div class="t4-sens">{sens}</div>', unsafe_allow_html=True)
 
-    # ── 하단 우: 일별 공급량 Top 5 (선택월, 전체 연도) ──
-    with b3:
-        with st.container(key="t4p_top"):
-            st.markdown(f'<div class="t4-ptitle">{sel_m}월 일별 공급량 Top 5</div>'
-                        '<div class="t4-psub">역대 같은 달 기준 · 올해 기록은 파란 강조</div>', unsafe_allow_html=True)
-            tp = act[act["날짜"].dt.month == sel_m].nlargest(5, "실적")
-            rk = ""
-            for i, (_, r) in enumerate(tp.iterrows(), 1):
-                me = " me" if int(r["날짜"].year) == yr else ""
-                tt = f' · {r["기온"]:.1f}℃' if pd.notna(r["기온"]) else ""
-                rk += (f'<div class="t4-rank{me}"><span class="no">{i}</span><span class="d">{r["날짜"]:%Y-%m-%d}{tt}</span>'
-                       f'<span>{r["실적"]:,.0f} GJ</span></div>')
-            st.markdown(rk or "데이터가 없습니다.", unsafe_allow_html=True)
-
-
     # ── 최하단: 연도별 누적 공급량 · 평균기온 비교 (탭2 동일 개념) ──
     st.write("")
-    with st.container(key="t4p_cum"):
-        ct, c1_, c2_ = st.columns([3, 1.6, 1.0])
-        dd2 = int(d_end.day)
-        ct.markdown(f'<div class="t4-ptitle">{sel_m}월 연도별 누적 공급량 · 평균기온 비교</div>'
+    cum_l, cum_r = st.columns([3, 2])
+    dd2 = int(d_end.day)
+    with cum_l, st.container(key="t4p_cum"):
+        st.markdown(f'<div class="t4-ptitle">{sel_m}월 연도별 누적 공급량 · 평균기온 비교</div>'
                     '<div class="t4-psub">막대=누적 공급량(GJ), 주황 선=평균기온(℃) · 올해는 파란색</div>', unsafe_allow_html=True)
+        c1_, c2_ = st.columns([1.7, 1.0])
         use_cut = c1_.toggle(f"현재 누적일수 비교 (1~{dd2}일)", value=False, key="t4_cum_cutoff")
         show_exp = c2_.toggle("예상 실적", value=False, key="t4_cum_exp",
                               help="마지막 실적일 이후 남은 기간은 일일 계획량을 그대로 더한 월말 예상치입니다.")
@@ -3847,6 +3836,7 @@ def run_tab4_integrated():
             plan_to_date = float(pm.loc[pm["날짜"] <= d_end, "계획"].sum()) if plan_month > 0 else 0.0
             rem_v = float(pm.loc[pm["날짜"] > d_end, "계획"].sum()) if plan_month > 0 else 0.0
             tops = list(act_v)
+            lab_y = list(act_v)
             labels = [f"{v:,.0f}" for v in act_v]
             cur_i = ys.index(yr) if yr in ys else None
             rem_arr = [0.0] * len(ys)
@@ -3855,8 +3845,10 @@ def run_tab4_integrated():
                 if show_exp:
                     rem_arr[cur_i] = rem_v
                     tops[cur_i] = a_cur + rem_v
+                    lab_y[cur_i] = max(a_cur + rem_v, plan_month)
                     labels[cur_i] = f"예상 {a_cur + rem_v:,.0f}<br>계획대비 {(a_cur + rem_v) / plan_month * 100:.1f}%"
                 elif full_month:
+                    lab_y[cur_i] = max(a_cur, plan_month)
                     labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_month * 100:.1f}%"
                 elif plan_to_date > 0:
                     labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_to_date * 100:.1f}%"
@@ -3868,7 +3860,7 @@ def run_tab4_integrated():
                 fig4.add_trace(go.Bar(x=xs, y=rem_arr, name="남은 기간 계획",
                                       marker=dict(color="rgba(37,99,235,0.28)", line=dict(color=BLUE_D, width=1.2)),
                                       hovertemplate="남은 기간 계획 %{y:,.0f} GJ<extra></extra>"), secondary_y=False)
-            fig4.add_trace(go.Scatter(x=xs, y=tops, mode="text", text=labels, textposition="top center",
+            fig4.add_trace(go.Scatter(x=xs, y=lab_y, mode="text", text=labels, textposition="top center",
                                       textfont=dict(size=11, color="#334155"), hoverinfo="skip", showlegend=False),
                            secondary_y=False)
             if cur_i is not None and plan_month > 0 and (full_month or plan_to_date > 0):
@@ -3885,16 +3877,37 @@ def run_tab4_integrated():
                                       line=dict(color="#F59E0B", width=2.6), marker=dict(size=8, color="#F59E0B",
                                                                                       line=dict(color="#fff", width=1.5)),
                                       hovertemplate="%{x} 평균기온 %{y:.1f}℃<extra></extra>"), secondary_y=True)
-            fig4.update_yaxes(range=[0, max(tops) * 1.3], secondary_y=False)
+            fig4.update_yaxes(range=[0, max(max(lab_y), max(tops)) * 1.28], secondary_y=False)
             fig4.update_yaxes(range=[lo, lo + span], visible=False, showgrid=False, secondary_y=True)
             fig4.update_layout(barmode="stack")
             fig4.update_xaxes(type="category")
-            st.plotly_chart(style(fig4, h=420), use_container_width=True, config=cfg)
+            st.plotly_chart(style(fig4, h=620 if show_exp else 470), use_container_width=True, config=cfg)
             if plan_month > 0 and cur_i is not None:
                 st.caption(f"{yr}년 {sel_m}월 계획 {plan_month:,.0f} GJ · 빨간 선=계획 위치"
                            + (f" · 마지막 실적일({d_end:%m/%d}) 이후 남은 계획 {rem_v:,.0f} GJ를 더한 값이 예상 실적" if show_exp else ""))
         else:
             st.info("해당 월 실적 데이터가 없습니다.")
+    with cum_r, st.container(key="t4p_expsum"):
+        st.markdown(f'<div class="t4-ptitle">{yr}년 {sel_m}월 예상 실적 요약</div>'
+                    '<div class="t4-psub">남은 기간은 일일 계획량 그대로 가정</div>', unsafe_allow_html=True)
+        _pm = data[(data["날짜"].dt.year == yr) & (data["날짜"].dt.month == sel_m)]
+        _plan = float(_pm["계획"].sum()) if _pm["계획"].notna().any() else 0.0
+        if _plan > 0:
+            _act = float(_pm.loc[_pm["날짜"] <= d_end, "실적"].sum())
+            _rem = float(_pm.loc[_pm["날짜"] > d_end, "계획"].sum())
+            _ptd = float(_pm.loc[_pm["날짜"] <= d_end, "계획"].sum())
+            _exp = _act + _rem
+            _rows = [("월 계획", f"{_plan:,.0f} GJ", False),
+                     (f"현재 누적 실적 (1~{dd2}일)", f"{_act:,.0f} GJ", False),
+                     ("같은 기간 계획 대비", f"{_act / _ptd * 100:.1f}%" if _ptd > 0 else "-", False),
+                     ("남은 기간 계획", f"{_rem:,.0f} GJ", False),
+                     ("월말 예상 실적", f"{_exp:,.0f} GJ", True),
+                     ("예상 계획 달성률", f"{_exp / _plan * 100:.1f}%", True)]
+            st.markdown("".join(
+                f'<div class="t4-rank{" me" if hl else ""}"><span class="d">{k}</span><span>{v}</span></div>'
+                for k, v, hl in _rows), unsafe_allow_html=True)
+        else:
+            st.info("계획 데이터가 없습니다.")
 
     # ── 내보내기 (CSV) ──
     out = md[["날짜", "실적", "계획", "기온"]].rename(columns={"실적": "실적(GJ)", "계획": "계획(GJ)", "기온": "평균기온(℃)"})
