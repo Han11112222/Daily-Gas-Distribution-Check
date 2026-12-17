@@ -4037,6 +4037,7 @@ def run_tab4_integrated():
                     labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_month * 100:.1f}%"
                 elif plan_to_date > 0:
                     labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_to_date * 100:.1f}%"
+            lab_y = list(tops)      # 글자는 항상 막대(예상 포함) 맨 위에
             fig4 = make_subplots(specs=[[{"secondary_y": True}]])
             fig4.add_trace(go.Bar(x=xs, y=act_v, name="실적",
                                   marker_color=["#2563EB" if y == yr else "#D8DBE0" for y in ys], width=0.5,
@@ -4052,8 +4053,8 @@ def run_tab4_integrated():
                 pl_line = plan_month if full_month else plan_to_date
                 fig4.add_shape(type="line", x0=cur_i - 0.38, x1=cur_i + 0.38, y0=pl_line, y1=pl_line,
                                line=dict(color="#E5484D", width=2.6, dash="dot"), xref="x", yref="y")
-                fig4.add_annotation(x=cur_i, y=pl_line, text=f"<b>월 계획 {pl_line:,.0f}</b>", showarrow=False,
-                                    xanchor="center", yanchor="bottom", yshift=3, font=dict(size=11, color="#E5484D"))
+                fig4.add_annotation(x=cur_i + 0.42, y=pl_line, text=f"<b>월 계획<br>{pl_line:,.0f}</b>", showarrow=False,
+                                    xanchor="left", yanchor="middle", align="left", font=dict(size=11, color="#E5484D"))
             tmin, tmax = min(tmp_v), max(tmp_v)
             span = max(tmax - tmin, 2.0) / 0.3
             lo = tmin - 0.12 * span
@@ -4066,7 +4067,7 @@ def run_tab4_integrated():
             fig4.update_yaxes(range=[0, max(max(lab_y), max(tops)) * 1.28], secondary_y=False)
             fig4.update_yaxes(range=[lo, lo + span], visible=False, showgrid=False, secondary_y=True)
             fig4.update_layout(barmode="stack", bargap=0.35)
-            fig4.update_xaxes(type="category")
+            fig4.update_xaxes(type="category", range=[-0.55, len(xs) - 0.5 + (0.95 if cur_i is not None else 0)])
             st.plotly_chart(style(fig4, h=620 if show_exp else 470), use_container_width=True, config=cfg)
             if plan_month > 0 and cur_i is not None:
                 st.caption(f"{yr}년 {sel_m}월 계획 {plan_month:,.0f} GJ · 빨간 점선=월 계획량"
