@@ -3760,6 +3760,15 @@ def run_tab4_integrated():
             fig2.update_yaxes(range=[0, float(yv.max()) * 1.18] if (len(yv) and metric == "공급량(GJ)") else None)
             st.plotly_chart(style(fig2), use_container_width=True, config=cfg)
 
+    def _export_csv():
+        out = md[["날짜", "실적", "계획", "기온"]].rename(columns={"실적": "실적(GJ)", "계획": "계획(GJ)", "기온": "평균기온(℃)"})
+        out["달성률(%)"] = (out["실적(GJ)"] / out["계획(GJ)"] * 100).round(1).where(out["계획(GJ)"] > 0)
+        with export_slot:
+            st.write("")
+            st.download_button("⬇️ CSV 내보내기", data=out.to_csv(index=False).encode("utf-8-sig"),
+                               file_name=f"통합분석_{yr}년{sel_m}월.csv", mime="text/csv",
+                               key="t4_export", use_container_width=True)
+
     # ── 평균기온 선택 시: 기온 매트릭스 (탭2와 동일) ──
     if metric == "평균기온":
         st.write("")
@@ -3801,6 +3810,119 @@ def run_tab4_integrated():
                 fig_mx.add_hline(y=len(pv.index) - 1.5, line_width=3, line_color="#0F172A")
                 st.plotly_chart(fig_mx, use_container_width=True, config=cfg)
                 st.caption(f"{sel_m}월 기준 · 선택연도 {yr_rng[0]}~{yr_rng[1]}")
+
+    # ── 평균기온 선택 시: 매트릭스 아래 월별 평균기온 그래프 (여기서 끝 — 공급량 관련 패널은 '공급량' 선택 때만) ──
+    if metric == "평균기온":
+        st.write("")
+        with st.container(key="t4p_monthtemp"):
+            st.markdown('<div class="t4-ptitle">📉 월별 평균기온 그래프</div>'
+                        '<div class="t4-psub">기본은 최근 5년입니다. 다른 연도는 아래에서 추가하고, 범례를 클릭하면 선을 켜고 끌 수 있습니다.</div>',
+                        unsafe_allow_html=True)
+            mt2 = ts_abn if (ts_abn is not None and not ts_abn.empty) else (
+                hist.dropna(subset=["기온"]).assign(연도=lambda d: d["날짜"].dt.year, 월=lambda d: d["날짜"].dt.month)
+                .rename(columns={"기온": "평균기온(℃)"}))
+            target_year = yr
+            monthly_all = mt2.groupby(["연도", "월"])["평균기온(℃)"].mean().reset_index()
+            pivot_all = monthly_all.pivot(index="연도", columns="월", values="평균기온(℃)")
+            for m_ in range(1, 13):
+                if m_ not in pivot_all.columns:
+                    pivot_all[m_] = np.nan
+            pivot_all = pivot_all[list(range(1, 13))]
+            start_year = target_year - 9
+            recent_10_years = list(range(start_year, target_year + 1))
+            for y_ in recent_10_years:
+                if y_ not in pivot_all.index:
+                    pivot_all.loc[y_] = [np.nan] * 12
+            pivot_all = pivot_all.sort_index()
+
+            pred_data = {'[예측] ① 3년 평균': [np.nan] * 12, '[예측] ② 이상기온 제외': [np.nan] * 12,
+                         '[예측] ③ Max, Min, 이상기온 제외 평균': [np.nan] * 12, '[예측] ④ 선형추세': [np.nan] * 12}
+            for m_ in range(1, 13):
+                past_7_m = pivot_all.loc[target_year - 7:target_year - 1, m_].dropna()
+                if len(past_7_m) >= 7:
+                    p5 = past_7_m.drop(index=[past_7_m.idxmax(), past_7_m.idxmin()])
+                    mean_5yr_m = p5.mean()
+                    std_5yr_m = np.sqrt(np.sum((p5 - mean_5yr_m) ** 2) / 5)
+                else:
+                    mean_5yr_m = past_7_m.mean() if len(past_7_m) > 0 else 0
+                    std_5yr_m = past_7_m.std(ddof=0) if len(past_7_m) > 0 else 0
+                hist_data = pivot_all.loc[start_year:target_year, m_].dropna()
+                if len(hist_data) >= 3:
+                    mean_3y = hist_data.iloc[-3:].mean()
+                    if std_5yr_m > 0:
+                        hn = hist_data[abs(hist_data - mean_5yr_m) <= std_5yr_m]
+                        mean_normal = hn.mean() if len(hn) > 0 else hist_data.mean()
+                    else:
+                        mean_normal = hist_data.mean()
+                    step1 = hist_data.drop(index=[hist_data.idxmax(), hist_data.idxmin()], errors="ignore")
+                    step2 = step1[abs(step1 - mean_5yr_m) <= std_5yr_m] if std_5yr_m > 0 else step1
+                    mean_exmm = step2.mean() if len(step2) > 0 else hist_data.mean()
+                    z = np.polyfit(hist_data.index.values.astype(float), hist_data.values, 1)
+                    trend_val = float(np.poly1d(z)(target_year + 1))
+                    pred_data['[예측] ① 3년 평균'][m_ - 1] = mean_3y
+                    pred_data['[예측] ② 이상기온 제외'][m_ - 1] = mean_normal
+                    pred_data['[예측] ③ Max, Min, 이상기온 제외 평균'][m_ - 1] = mean_exmm
+                    pred_data['[예측] ④ 선형추세'][m_ - 1] = trend_val
+            pred_df = pd.DataFrame(pred_data).T
+            pred_df.columns = list(range(1, 13))
+
+            year_options = sorted((int(y_) for y_ in pivot_all.index), reverse=True)
+            graph_years = st.multiselect("그래프에 표시할 연도", options=year_options,
+                                         default=[y_ for y_ in year_options if target_year - 4 <= y_ <= target_year],
+                                         format_func=lambda y_: f"{y_}년", key="t4_graph_years")
+            _vd = hist.dropna(subset=["기온"])["날짜"]
+            last_valid_date = _vd.max().normalize() if not _vd.empty else last_day
+            actual_all = pivot_all.astype(float).sort_index()
+            for yr_ in actual_all.index:                      # 말일까지 기온 데이터가 있는 월만 실적으로 사용
+                for m_ in range(1, 13):
+                    month_end = pd.Timestamp(year=int(yr_), month=m_, day=1) + pd.offsets.MonthEnd(0)
+                    if month_end > last_valid_date:
+                        actual_all.loc[yr_, m_] = np.nan
+            month_labels = [f"{m_}월" for m_ in range(1, 13)]
+            C_MAIN, C_PREV, C_AXIS, C_GRID = "#1A73E8", "#8F959C", "#80868B", "rgba(148,163,184,0.20)"
+            pastel = ["#B7D9BE", "#EDB9C6", "#C6BEEB", "#AFC8EE", "#EBD49B", "#B5D3DE", "#D9C3B0"]
+            pred_style = {"①": ("#34A853", "dash"), "②": ("#A142F4", "dashdot"), "③": ("#F5A800", "dot"), "④": ("#00ACC1", "longdash")}
+            fig_month = go.Figure()
+            for y_ in sorted(y2 for y2 in graph_years if y2 != target_year):
+                is_prev = y_ == target_year - 1
+                fig_month.add_trace(go.Scatter(
+                    x=month_labels, y=actual_all.loc[y_], mode="lines", name=f"{y_}년 실적", legendrank=10 + (target_year - y_),
+                    line=dict(color=C_PREV if is_prev else pastel[(target_year - 2 - y_) % len(pastel)],
+                              width=2.4 if is_prev else 1.7, shape="spline", smoothing=0.6),
+                    hovertemplate="%{y:.1f}℃"))
+            for i_, name in enumerate(pred_df.index):
+                mark = next(k_ for k_ in pred_style if k_ in name)
+                color, dash = pred_style[mark]
+                fig_month.add_trace(go.Scatter(
+                    x=month_labels, y=pd.to_numeric(pred_df.loc[name], errors="coerce"), mode="lines", name=name,
+                    legendrank=2 + i_, line=dict(color=color, width=2.6, dash=dash, shape="spline", smoothing=0.6),
+                    visible=True if mark == "③" else "legendonly", hovertemplate="%{y:.1f}℃"))
+            if target_year in graph_years:
+                current = actual_all.loc[target_year]
+                shown = actual_all.loc[graph_years].stack()
+                floor = (shown.min() if len(shown) else 0) - 2
+                fig_month.add_trace(go.Scatter(x=month_labels, y=[floor if pd.notna(v_) else None for v_ in current],
+                                               mode="lines", line=dict(width=0), legendgroup="target",
+                                               showlegend=False, hoverinfo="skip"))
+                fig_month.add_trace(go.Scatter(
+                    x=month_labels, y=current, mode="lines+markers+text", name=f"{target_year}년 실적",
+                    legendgroup="target", legendrank=1,
+                    line=dict(color=C_MAIN, width=3.6, shape="spline", smoothing=0.6),
+                    marker=dict(size=9, color=C_MAIN, line=dict(color="white", width=1.5)),
+                    fill="tonexty", fillcolor="rgba(26,115,232,0.08)",
+                    text=[f"<b>{v_:.1f}</b>" if pd.notna(v_) else "" for v_ in current],
+                    textposition="top center", textfont=dict(size=12, color=C_MAIN), hovertemplate="%{y:.1f}℃"))
+            fig_month.update_layout(
+                height=600, hovermode="x unified", font=dict(family=HEAT_FONT),
+                xaxis=dict(type="category", categoryorder="array", categoryarray=month_labels, showgrid=False,
+                           zeroline=False, range=[-0.3, 11.3], automargin=True, tickfont=dict(color=C_AXIS)),
+                yaxis=dict(title=dict(text="평균기온 (℃)", font=dict(color=C_AXIS)), gridcolor=C_GRID, zeroline=False,
+                           automargin=True, tickfont=dict(color=C_AXIS)),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                margin=dict(l=10, r=10, t=60, b=30), plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)")
+            st.plotly_chart(fig_month, use_container_width=True, config=cfg)
+        _export_csv()
+        return
 
     st.write("")
     b1, b2 = st.columns([3, 2])
@@ -3975,14 +4097,7 @@ def run_tab4_integrated():
         else:
             st.info("계획 데이터가 없습니다.")
 
-    # ── 내보내기 (CSV) ──
-    out = md[["날짜", "실적", "계획", "기온"]].rename(columns={"실적": "실적(GJ)", "계획": "계획(GJ)", "기온": "평균기온(℃)"})
-    out["달성률(%)"] = (out["실적(GJ)"] / out["계획(GJ)"] * 100).round(1).where(out["계획(GJ)"] > 0)
-    with export_slot:
-        st.write("")
-        st.download_button("⬇️ CSV 내보내기", data=out.to_csv(index=False).encode("utf-8-sig"),
-                           file_name=f"통합분석_{yr}년{sel_m}월.csv", mime="text/csv",
-                           key="t4_export", use_container_width=True)
+    _export_csv()
     st.caption(plan_source_caption())
 
 
