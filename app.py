@@ -4002,13 +4002,25 @@ def run_tab4_integrated():
                     labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_to_date * 100:.1f}%"
             lab_y = list(tops)      # 글자는 항상 막대(예상 포함) 맨 위에
             fig4 = make_subplots(specs=[[{"secondary_y": True}]])
-            fig4.add_trace(go.Bar(x=xs, y=act_v, name="실적",
-                                  marker=dict(color=["rgba(37,99,235,0.38)" if y == yr else "#D8DBE0" for y in ys],
-                                              line=dict(color=["#2563EB" if y == yr else "rgba(0,0,0,0)" for y in ys], width=1.8)), width=0.5,
+            base_v = [None if y == yr else v for y, v in zip(ys, act_v)]
+            fig4.add_trace(go.Bar(x=xs, y=base_v, name="실적", marker_color="#D8DBE0", width=0.5,
                                   hovertemplate="%{x} · %{y:,.0f} GJ<extra>실적</extra>"), secondary_y=False)
+            if cur_i is not None:      # 올해 막대: 아래(연한 하늘) → 위(진한 로열블루) 그라데이션
+                NSEG = 30
+                c0, c1 = (186, 208, 252), (37, 88, 214)
+                seg = act_v[cur_i] / NSEG
+                for k in range(NSEG):
+                    t_ = k / (NSEG - 1)
+                    col = "rgb(%d,%d,%d)" % tuple(int(round(a_ + (b_ - a_) * t_)) for a_, b_ in zip(c0, c1))
+                    arr = [None] * len(ys)
+                    arr[cur_i] = seg
+                    fig4.add_trace(go.Bar(x=xs, y=arr, width=0.5, marker=dict(color=col, line=dict(color=col, width=0.6)),
+                                          customdata=[act_v[cur_i]] * len(ys),
+                                          hovertemplate=("%{x} · %{customdata:,.0f} GJ<extra>실적</extra>" if k == 0 else None),
+                                          hoverinfo=None if k == 0 else "skip", showlegend=False), secondary_y=False)
             if show_exp and cur_i is not None and rem_v > 0:
                 fig4.add_trace(go.Bar(x=xs, y=rem_arr, name="남은 기간 계획",
-                                      width=0.5, marker=dict(color="rgba(37,99,235,0.10)", line=dict(color="#2563EB", width=1.2)),
+                                      width=0.5, marker=dict(color="rgba(37,99,235,0.12)", line=dict(color="#2558D6", width=1.2)),
                                       hovertemplate="남은 기간 계획 %{y:,.0f} GJ<extra></extra>"), secondary_y=False)
             fig4.add_trace(go.Scatter(x=xs, y=lab_y, mode="text", text=labels, textposition="top center",
                                       textfont=dict(size=11, color="#5F6368"), hoverinfo="skip", showlegend=False),
