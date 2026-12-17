@@ -3537,17 +3537,17 @@ T4_CSS = """
 .t4-chip.down { background: rgba(229,72,77,0.14); color: #D93036; }
 .t4-card.dark .t4-chip { background: rgba(255,255,255,0.22); color: #fff; }
 .t4-tag { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 10px; margin-right: 6px; }
-.st-key-t4p_plan, .st-key-t4p_band { min-height: 600px; }
+.st-key-t4p_plan, .st-key-t4p_band { min-height: 500px; }
 div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; border-radius: 18px; padding: 16px 18px 8px 18px;
            box-shadow: 0 2px 8px rgba(30,64,175,0.05); }
 .t4-ptitle { font-weight: 700; font-size: 1.02rem; color: #0F172A; }
 .t4-psub { color: #64748B; font-size: 0.8rem; margin-bottom: 2px; }
 .t4-bar-wrap { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #EDF1F7; }
 .t4-bar-name { width: 38px; font-weight: 700; font-size: 0.88rem; color: #0F172A; }
-.t4-bar-bg { flex: 1; height: 22px; background: #F1F5FB; border-radius: 11px; overflow: hidden; position: relative; }
-.t4-bar-p, .t4-bar-a { position: absolute; left: 0; height: 7px; border-radius: 4px; }
-.t4-bar-p { top: 3px; background: linear-gradient(90deg, #C9D6EC 0%, #9FB4D8 100%); }
-.t4-bar-a { top: 12px; height: 8px; }
+.t4-bar-bg { flex: 1; height: 18px; position: relative; }
+.t4-bar-p, .t4-bar-a { position: absolute; left: 0; border-radius: 9px; }
+.t4-bar-p { top: 0; height: 100%; width: 80%; background: #EEF3FB; box-shadow: inset 0 0 0 1.5px #C3D0E6; }
+.t4-bar-a { top: 3px; height: 12px; }
 .t4-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.74rem; color: #64748B; margin: 2px 0 6px 0; }
 .t4-leg i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 5px; vertical-align: middle; }
 .t4-bar-txt { width: 250px; text-align: right; font-size: 0.8rem; color: #475569; white-space: nowrap; }
@@ -3742,9 +3742,9 @@ def run_tab4_integrated():
     with b1:
         with st.container(key="t4p_plan"):
             st.markdown(f'<div class="t4-ptitle">{yr}년 월별 계획 진행</div>'
-                        '<div class="t4-leg"><span><i style="background:linear-gradient(90deg,#C9D6EC,#9FB4D8)"></i>계획(위 얇은 막대)</span>'
-                        '<span><i style="background:linear-gradient(90deg,#60A5FA,#1D4ED8)"></i>실적(아래 막대)</span>'
-                        '<span><i style="background:linear-gradient(90deg,#BAE6FD,#38BDF8)"></i>계획 초과분</span>'
+                        '<div class="t4-leg"><span><i style="background:#EEF3FB;box-shadow:inset 0 0 0 1.5px #C3D0E6"></i>계획(테두리 칸 = 100%)</span>'
+                        '<span><i style="background:linear-gradient(90deg,#60A5FA,#1D4ED8)"></i>실적</span>'
+                        '<span><i style="background:linear-gradient(90deg,#BAE6FD,#38BDF8)"></i>계획 초과분(칸 밖으로 나옴)</span>'
                         '<span><i style="background:linear-gradient(90deg,#FDE3B6,#F59E0B)"></i>지난 달 계획 미달</span></div>',
                         unsafe_allow_html=True)
             ydata = data[data["날짜"].dt.year == yr]
@@ -3758,25 +3758,23 @@ def run_tab4_integrated():
                 a_sum = float(mm["실적"].sum()) if started else 0.0
                 pct = a_sum / p_sum * 100
                 month_end = pd.Timestamp(year=yr, month=m, day=1) + pd.offsets.MonthEnd(0)
-                scale = max(a_sum, p_sum)
-                pw, aw = p_sum / scale * 100, a_sum / scale * 100
+                PW = 80.0   # 계획(100%) 칸의 폭(%) — 초과분은 칸 밖으로 나옴
                 if not started:
-                    layers = f'<div class="t4-bar-p" style="width:{pw:.1f}%"></div>'
+                    layers = '<div class="t4-bar-p"></div>'
                     txt = f"계획 {p_sum:,.0f} GJ"
                 else:
                     late = month_end <= last_day and pct < 100
-                    mk = ""
-                    plan_cls = ""
-                    if a_sum > p_sum:      # 계획 초과: 계획 위치까지는 파랑, 초과분은 하늘색 (계획은 위 얇은 막대로 항상 표시)
-                        cut = p_sum / a_sum * 100
+                    aw = min(a_sum / p_sum * PW, 99.5)
+                    if a_sum > p_sum:
+                        cut = PW / aw * 100
                         fill = (f"linear-gradient(90deg,#60A5FA 0%,#1D4ED8 {cut:.1f}%,"
                                 f"#BAE6FD {cut:.1f}%,#38BDF8 100%)")
                     elif late:
                         fill = "linear-gradient(90deg,#FDE3B6 0%,#F59E0B 100%)"
                     else:
                         fill = "linear-gradient(90deg,#60A5FA 0%,#1D4ED8 100%)"
-                    layers = (f'<div class="t4-bar-p{plan_cls}" style="width:{pw:.1f}%"></div>'
-                              f'<div class="t4-bar-a" style="width:{aw:.1f}%;background:{fill}"></div>{mk}')
+                    layers = ('<div class="t4-bar-p"></div>'
+                              f'<div class="t4-bar-a" style="width:{aw:.1f}%;background:{fill}"></div>')
                     txt = f"{a_sum:,.0f} / {p_sum:,.0f} GJ · {pct:.1f}%"
                 rows_html += (f'<div class="t4-bar-wrap"><div class="t4-bar-name">{m}월</div>'
                               f'<div class="t4-bar-bg">{layers}</div><div class="t4-bar-txt">{txt}</div></div>')
@@ -3801,7 +3799,7 @@ def run_tab4_integrated():
                                     marker_color=[BLUE_D if str(b) == str(cur_band) else BLUE_L for b in bm.index],
                                     hovertemplate="%{x}℃ · %{y:,.0f} GJ<extra></extra>"))
             fig3.update_xaxes(type="category")
-            st.plotly_chart(style(fig3, h=400), use_container_width=True, config=cfg)
+            st.plotly_chart(style(fig3, h=320), use_container_width=True, config=cfg)
             model = build_heat_model(hb["기온"].to_numpy(float), (hb["실적"] * 1000.0).to_numpy(float)) if len(hb) >= 30 else None
             if model is not None:
                 sens = "".join(f'• {nm}℃ : 1℃ 내려가면 약 <b>{heat_band_mean(model, lo, hi) / 1000:,.0f} GJ</b> 증가<br>'
@@ -3843,7 +3841,7 @@ def run_tab4_integrated():
             lab_y = list(act_v)
             labels = [f"{v:,.0f}" for v in act_v]
             cur_i = ys.index(yr) if yr in ys else None
-            rem_arr = [0.0] * len(ys)
+            rem_arr = [None] * len(ys)
             if cur_i is not None and plan_month > 0:
                 a_cur = act_v[cur_i]
                 if show_exp:
@@ -3871,6 +3869,8 @@ def run_tab4_integrated():
                 pl_line = plan_month if full_month else plan_to_date
                 fig4.add_shape(type="line", x0=cur_i - 0.38, x1=cur_i + 0.38, y0=pl_line, y1=pl_line,
                                line=dict(color="#E5484D", width=2.6, dash="dot"), xref="x", yref="y")
+                fig4.add_annotation(x=cur_i - 0.4, y=pl_line, text="월 계획", showarrow=False, xanchor="right",
+                                    font=dict(size=11, color="#E5484D"))
             tmin, tmax = min(tmp_v), max(tmp_v)
             span = max(tmax - tmin, 2.0) / 0.3
             lo = tmin - 0.12 * span
@@ -3886,7 +3886,7 @@ def run_tab4_integrated():
             fig4.update_xaxes(type="category")
             st.plotly_chart(style(fig4, h=620 if show_exp else 470), use_container_width=True, config=cfg)
             if plan_month > 0 and cur_i is not None:
-                st.caption(f"{yr}년 {sel_m}월 계획 {plan_month:,.0f} GJ · 빨간 점선=계획 위치"
+                st.caption(f"{yr}년 {sel_m}월 계획 {plan_month:,.0f} GJ · 빨간 점선=월 계획량"
                            + (f" · 마지막 실적일({d_end:%m/%d}) 이후 남은 계획 {rem_v:,.0f} GJ를 더한 값이 예상 실적" if show_exp else ""))
         else:
             st.info("해당 월 실적 데이터가 없습니다.")
