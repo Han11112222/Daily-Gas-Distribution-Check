@@ -3522,10 +3522,10 @@ T4_CSS = """
 [data-testid="stHeader"] { background: transparent; }
 .t4-title { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; color: #0F172A; margin: 0; line-height: 1.15; }
 .t4-sub { color: #64748B; font-size: 0.95rem; margin: 4px 0 14px 0; }
-.t4-card { background: #FFFFFF; border: 1px solid #E1E8F2; border-radius: 18px; padding: 16px 18px; min-height: 132px;
+.t4-card { background: #FFFFFF; border: 1px solid #E1E8F2; border-radius: 18px; padding: 16px 18px; min-height: 160px; box-sizing: border-box;
            box-shadow: 0 2px 8px rgba(30,64,175,0.05); }
-.t4-card { transition: transform .18s ease, box-shadow .18s ease; position: relative; }
-.t4-card:hover { transform: scale(1.045); box-shadow: 0 14px 30px rgba(30,64,175,0.24); z-index: 5; }
+.t4-card { transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease; position: relative; cursor: default; }
+.t4-card:hover { transform: translateY(-6px) scale(1.06); box-shadow: 0 20px 40px rgba(30,64,175,0.28); z-index: 10; }
 .t4-flex { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .t4-r { text-align: right; min-width: 128px; }
 .t4-r .rl { font-size: 0.78rem; color: #64748B; }
@@ -3673,7 +3673,7 @@ def run_tab4_integrated():
     kd = st_d["kind"] if st_d else None
     km = st_m["kind"] if st_m else None
     bg_of = {"high": ABN_BG["high"], "low": ABN_BG["low"]}      # 이상고온=붉은색, 이상저온=푸른색 (탭1과 동일)
-    k1, k2, k3 = st.columns([1.6, 1.6, 1])
+    k1, k2, k3 = st.columns(3)
     k1.markdown(_t4_rate_card(f"일간 달성률 · {d_end:%m/%d}", a_d, p_d, dark=True, bg=bg_of.get(kd),
                               right_html=_t4_temp_block(f"{d_end.month}/{d_end.day} 평균기온", day_temp, st_d,
                                                         dark=bg_of.get(kd) is None)), unsafe_allow_html=True)
