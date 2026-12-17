@@ -3547,6 +3547,11 @@ T4_CSS = """
 .t4-card.dark .t4-chip { background: rgba(255,255,255,0.22); color: #fff; }
 .t4-tag { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 10px; margin-right: 6px; }
 .st-key-t4p_plan, .st-key-t4p_band { min-height: 500px; }
+.st-key-t4p_expsum { min-height: 660px; padding-bottom: 22px !important; }
+[data-testid="stHorizontalBlock"]:has(.st-key-t4p_expsum) { align-items: stretch; }
+[data-testid="stColumn"]:has(.st-key-t4p_expsum) div:has(.st-key-t4p_expsum), .st-key-t4p_expsum { height: 100%; }
+.st-key-t4p_expsum .t4-rank { padding: 15px 12px; font-size: 0.92rem; }
+.st-key-t4p_expsum .t4-rank.me { margin: 6px 0; }
 div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; border-radius: 18px; padding: 16px 18px 8px 18px;
            box-shadow: 0 2px 8px rgba(30,64,175,0.05); }
 .t4-ptitle { font-weight: 700; font-size: 1.02rem; color: #0F172A; }
@@ -4092,7 +4097,7 @@ def run_tab4_integrated():
                      ("예상 계획 달성률", f"{_exp / _plan * 100:.1f}%", True)]
             st.markdown("".join(
                 f'<div class="t4-rank{" me" if hl else ""}"><span class="d">{k}</span><span>{v}</span></div>'
-                for k, v, hl in _rows), unsafe_allow_html=True)
+                for k, v, hl in _rows) + '<div style="height:18px"></div>', unsafe_allow_html=True)
         else:
             st.info("계획 데이터가 없습니다.")
 
