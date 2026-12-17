@@ -3524,6 +3524,15 @@ T4_CSS = """
 .t4-sub { color: #64748B; font-size: 0.95rem; margin: 4px 0 14px 0; }
 .t4-card { background: #FFFFFF; border: 1px solid #E1E8F2; border-radius: 18px; padding: 16px 18px; min-height: 132px;
            box-shadow: 0 2px 8px rgba(30,64,175,0.05); }
+.t4-card { transition: transform .18s ease, box-shadow .18s ease; position: relative; }
+.t4-card:hover { transform: scale(1.045); box-shadow: 0 14px 30px rgba(30,64,175,0.24); z-index: 5; }
+.t4-flex { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.t4-r { text-align: right; min-width: 128px; }
+.t4-r .rl { font-size: 0.78rem; color: #64748B; }
+.t4-r .rv { font-size: 1.9rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
+.t4-r .rk { font-size: 0.86rem; font-weight: 700; }
+.t4-r .rn { font-size: 0.74rem; color: #64748B; }
+.t4-card.dark .t4-r .rl, .t4-card.dark .t4-r .rn { color: #DCE7FF; }
 .t4-card.dark { background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%); border: none; color: #fff;
                 box-shadow: 0 6px 16px rgba(37,99,235,0.30); }
 .t4-card .lab { font-size: 0.84rem; color: #64748B; font-weight: 600; }
@@ -3569,9 +3578,22 @@ div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; bord
 """
 
 
-def _t4_card(label, value, foot_html, dark=False):
-    return (f'<div class="t4-card{" dark" if dark else ""}"><div class="lab">{label}</div>'
-            f'<div class="val">{value}</div><div class="foot">{foot_html}</div></div>')
+def _t4_card(label, value, foot_html, dark=False, bg=None, right_html=""):
+    dark = dark and not bg
+    style = f' style="background:{bg};border:none;"' if bg else ""
+    return (f'<div class="t4-card{" dark" if dark else ""}"{style}><div class="t4-flex"><div class="t4-l">'
+            f'<div class="lab">{label}</div><div class="val">{value}</div><div class="foot">{foot_html}</div></div>'
+            f'{right_html}</div></div>')
+
+
+def _t4_temp_block(title, temp, stat, dark=False):
+    """탭1과 같은 방식: 평균기온 + 이상고온(붉은색)/이상저온(푸른색) 판정 + 평년 범위"""
+    kind = stat["kind"] if stat else None
+    col = "#FFFFFF" if (dark and kind in (None, "normal")) else ABN_TXT[kind]
+    t_txt = f"{float(temp):.1f}℃" if pd.notna(temp) else "-"
+    norm = f'평년 {stat["mean5"]:.1f}℃ (정상 {stat["lower"]:.1f}~{stat["upper"]:.1f})' if stat else ""
+    return (f'<div class="t4-r"><div class="rl">🌡 {title}</div><div class="rv" style="color:{col}">{t_txt}</div>'
+            f'<div class="rk" style="color:{col}">{ABN_LABEL[kind]}</div><div class="rn">{norm}</div></div>')
 
 
 def _t4_diff_chip(diff, unit=" GJ"):
@@ -3580,11 +3602,11 @@ def _t4_diff_chip(diff, unit=" GJ"):
     return f'<span class="t4-chip{"" if diff >= 0 else " down"}">{"▲" if diff >= 0 else "▼"} {abs(diff):,.0f}{unit}</span>'
 
 
-def _t4_rate_card(label, a, p, dark=False):
+def _t4_rate_card(label, a, p, dark=False, bg=None, right_html=""):
     if p is None or p <= 0:
-        return _t4_card(label, "-", "계획 데이터 없음", dark)
+        return _t4_card(label, "-", "계획 데이터 없음", dark, bg, right_html)
     return _t4_card(label, f"{a / p * 100:.1f}%",
-                    f'{_t4_diff_chip(a - p)}<br>실적 {a:,.0f} / 계획 {p:,.0f} GJ', dark)
+                    f'{_t4_diff_chip(a - p)}<br>실적 {a:,.0f} / 계획 {p:,.0f} GJ', dark, bg, right_html)
 
 
 def run_tab4_integrated():
@@ -3646,17 +3668,19 @@ def run_tab4_integrated():
     day_temp = day_row["기온"] if day_row is not None else np.nan
     ts_abn = load_temperature_sheet()
     st_d = abnormal_day_stats(ts_abn, d_end, day_temp)
-    kind = st_d["kind"] if st_d else None
-    tag_style = {"high": "background:#FDE3E3;color:#C62828;", "low": "background:#DBE8FF;color:#1D4ED8;",
-                 "normal": "background:#E8EDF5;color:#475569;", None: "background:#E8EDF5;color:#475569;"}[kind]
-    temp_foot = (f'<span class="t4-tag" style="{tag_style}">{ABN_LABEL[kind]}</span><br>'
-                 + (f'평년 {st_d["mean5"]:.1f}℃ (정상 {st_d["lower"]:.1f}~{st_d["upper"]:.1f})' if st_d else "비교 자료 부족"))
-    k1, k2, k3, k4 = st.columns(4)
-    k1.markdown(_t4_rate_card(f"일간 달성률 · {d_end:%m/%d}", a_d, p_d, dark=True), unsafe_allow_html=True)
-    k2.markdown(_t4_rate_card(f"월간 누적 달성률 · {sel_m}월", a_m, p_m), unsafe_allow_html=True)
-    k3.markdown(_t4_rate_card(f"연간 누적 달성률 · {yr}년", a_y, p_y), unsafe_allow_html=True)
-    k4.markdown(_t4_card(f"평균기온 · {d_end:%m/%d}", f"{day_temp:.1f}℃" if pd.notna(day_temp) else "-", temp_foot),
+    mtd_temp = pd.to_numeric(mtd["기온"], errors="coerce").mean()
+    st_m = abnormal_month_stats(ts_abn, yr, sel_m, None)
+    kd = st_d["kind"] if st_d else None
+    km = st_m["kind"] if st_m else None
+    bg_of = {"high": ABN_BG["high"], "low": ABN_BG["low"]}      # 이상고온=붉은색, 이상저온=푸른색 (탭1과 동일)
+    k1, k2, k3 = st.columns([1.6, 1.6, 1])
+    k1.markdown(_t4_rate_card(f"일간 달성률 · {d_end:%m/%d}", a_d, p_d, dark=True, bg=bg_of.get(kd),
+                              right_html=_t4_temp_block(f"{d_end.month}/{d_end.day} 평균기온", day_temp, st_d,
+                                                        dark=bg_of.get(kd) is None)), unsafe_allow_html=True)
+    k2.markdown(_t4_rate_card(f"월간 누적 달성률 · {sel_m}월", a_m, p_m, bg=bg_of.get(km),
+                              right_html=_t4_temp_block(f"{sel_m}월 1~{d_end.day}일 평균기온", mtd_temp, st_m)),
                 unsafe_allow_html=True)
+    k3.markdown(_t4_rate_card(f"연간 누적 달성률 · {yr}년", a_y, p_y), unsafe_allow_html=True)
     st.write("")
 
     BLUE, BLUE_D, BLUE_L, GREY = "#2563EB", "#1D4ED8", "#B9CBEA", "#94A3B8"
