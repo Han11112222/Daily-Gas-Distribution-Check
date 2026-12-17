@@ -3961,7 +3961,7 @@ def run_tab4_integrated():
         st.markdown(f'<div class="t4-ptitle">{sel_m}월 연도별 누적 공급량 · 평균기온 비교</div>'
                     '<div class="t4-psub">막대=누적 공급량(GJ), 황색 선=평균기온(℃) · 올해는 파란색</div>', unsafe_allow_html=True)
         c1_, c2_ = st.columns([1.7, 1.0])
-        use_cut = c1_.toggle(f"현재 누적일수 비교 (1~{dd2}일)", value=False, key="t4_cum_cutoff")
+        use_cut = c1_.toggle(f"현재 누적일수 비교 (1~{dd2}일)", value=True, key="t4_cum_cutoff")
         show_exp = c2_.toggle("예상 실적", value=False, key="t4_cum_exp",
                               help="마지막 실적일 이후 남은 기간은 일일 계획량을 그대로 더한 월말 예상치입니다.")
         full_month = (not use_cut) or show_exp
@@ -4015,7 +4015,7 @@ def run_tab4_integrated():
                 pl_line = plan_month if full_month else plan_to_date
                 fig4.add_shape(type="line", x0=cur_i - 0.38, x1=cur_i + 0.38, y0=pl_line, y1=pl_line,
                                line=dict(color="#E5484D", width=2.6, dash="dot"), xref="x", yref="y")
-                fig4.add_annotation(x=cur_i + 0.42, y=pl_line, text=f"<b>월 계획<br>{pl_line:,.0f}</b>", showarrow=False,
+                fig4.add_annotation(x=cur_i + 0.42, y=pl_line, text=(f"<b>월 계획<br>{pl_line:,.0f}</b>" if full_month else f"<b>월 계획 (1~{dd2}일)<br>{pl_line:,.0f}</b>"), showarrow=False,
                                     xanchor="left", yanchor="middle", align="left", font=dict(size=11, color="#E5484D"))
             tmin, tmax = min(tmp_v), max(tmp_v)
             span = max(tmax - tmin, 2.0) / 0.3
@@ -4032,7 +4032,7 @@ def run_tab4_integrated():
             fig4.update_xaxes(type="category", range=[-0.55, len(xs) - 0.5 + (0.95 if cur_i is not None else 0)])
             st.plotly_chart(style(fig4, h=620 if show_exp else 470), use_container_width=True, config=cfg)
             if plan_month > 0 and cur_i is not None:
-                st.caption(f"{yr}년 {sel_m}월 계획 {plan_month:,.0f} GJ · 빨간 점선=월 계획량"
+                st.caption(f"{yr}년 {sel_m}월 계획 {plan_month:,.0f} GJ · 빨간 점선=" + ("월 계획량" if full_month else f"1~{dd2}일 누적 계획 {plan_to_date:,.0f} GJ")
                            + (f" · 마지막 실적일({d_end:%m/%d}) 이후 남은 계획 {rem_v:,.0f} GJ를 더한 값이 예상 실적" if show_exp else ""))
         else:
             st.info("해당 월 실적 데이터가 없습니다.")
