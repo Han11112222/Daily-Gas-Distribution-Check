@@ -3754,19 +3754,35 @@ def run_tab4_integrated():
             dd = int(d_end.day)
             sub = "누적 공급량 (GJ)" if metric == "공급량(GJ)" else "평균기온 (℃)"
             st.markdown(f'<div class="t4-ptitle">연도별 {sel_m}월 1~{dd}일 비교</div>'
-                        f'<div class="t4-psub">{sub} · 올해는 진한 파랑</div>', unsafe_allow_html=True)
+                        f'<div class="t4-psub">{sub} · 올해는 진한 파랑' + (" · 황색 선=평균기온(℃)" if metric == "공급량(GJ)" else "") + '</div>', unsafe_allow_html=True)
             hh = hist[(hist["날짜"].dt.month == sel_m) & (hist["날짜"].dt.day <= dd)]
             g = hh.groupby(hh["날짜"].dt.year)
             yv = (g["실적"].sum(min_count=1) if metric == "공급량(GJ)" else g["기온"].mean()).dropna()
             yv = yv[yv.index <= yr].tail(7)
             fmt = "{:,.0f}" if metric == "공급량(GJ)" else "{:.1f}℃"
-            fig2 = go.Figure(go.Bar(x=[f"{int(y)}" for y in yv.index], y=yv.values,
-                                    marker_color=[BLUE_D if int(y) == yr else BLUE_L for y in yv.index],
-                                    text=[fmt.format(v) for v in yv.values], textposition="outside",
-                                    textfont=dict(size=11), cliponaxis=False,
-                                    hovertemplate="%{x}년 · %{text}<extra></extra>"))
+            fig2 = make_subplots(specs=[[{"secondary_y": True}]])
+            fig2.add_trace(go.Bar(x=[f"{int(y)}" for y in yv.index], y=yv.values,
+                                  marker_color=[BLUE_D if int(y) == yr else BLUE_L for y in yv.index],
+                                  text=[fmt.format(v) for v in yv.values], textposition="outside",
+                                  textfont=dict(size=11), cliponaxis=False,
+                                  hovertemplate="%{x}년 · %{text}<extra></extra>"), secondary_y=False)
+            if metric == "공급량(GJ)" and len(yv):
+                tv = g["기온"].mean().reindex(yv.index)
+                if tv.notna().any():
+                    tmin, tmax = float(tv.min()), float(tv.max())
+                    span = max(tmax - tmin, 2.0) / 0.3
+                    lo = tmin - 0.12 * span
+                    fig2.add_trace(go.Scatter(
+                        x=[f"{int(y)}" for y in tv.index], y=tv.values, mode="lines+markers+text", name="평균기온",
+                        text=[f"{v:.1f}℃" if pd.notna(v) else "" for v in tv.values], textposition="top center",
+                        textfont=dict(size=11, color=["#FFE9A8" if int(y) == yr else "#B97A00" for y in tv.index]),
+                        line=dict(color="#F5A800", width=3, shape="spline", smoothing=0.6),
+                        marker=dict(size=8, color="#F5A800", line=dict(color="#fff", width=1.8)),
+                        hovertemplate="%{x}년 평균기온 %{y:.1f}℃<extra></extra>"), secondary_y=True)
+                    fig2.update_yaxes(range=[lo, lo + span], visible=False, showgrid=False, secondary_y=True)
             fig2.update_xaxes(type="category")
-            fig2.update_yaxes(range=[0, float(yv.max()) * 1.18] if (len(yv) and metric == "공급량(GJ)") else None)
+            fig2.update_yaxes(range=[0, float(yv.max()) * 1.18] if (len(yv) and metric == "공급량(GJ)") else None,
+                              secondary_y=False)
             st.plotly_chart(style(fig2), use_container_width=True, config=cfg)
 
     def _export_csv():
@@ -3981,17 +3997,22 @@ def run_tab4_integrated():
     with b2:
         with st.container(key="t4p_band"):
             st.markdown('<div class="t4-ptitle">기온 구간별 평균 공급량</div>'
-                        '<div class="t4-psub">전체 기간 일평균 (GJ) · 기준일 구간은 진한 파랑</div>', unsafe_allow_html=True)
+                        '<div class="t4-psub">전체 기간 일평균 (GJ) · 막대 위 숫자=해당 기온 구간에 들어온 일수 · 기준일 구간은 진한 파랑</div>', unsafe_allow_html=True)
             hb = hist.dropna(subset=["실적", "기온"])
             hb = hb[hb["실적"] > 0]
             edges = [-30, -5, 0, 5, 10, 15, 20, 25, 50]
             labels = ["-5↓", "-5~0", "0~5", "5~10", "10~15", "15~20", "20~25", "25↑"]
             hb = hb.assign(구간=pd.cut(hb["기온"], bins=edges, labels=labels, right=False))
             bm = hb.groupby("구간", observed=True)["실적"].mean()
+            bn = hb.groupby("구간", observed=True)["실적"].size().reindex(bm.index)
             cur_band = pd.cut(pd.Series([day_temp]), bins=edges, labels=labels, right=False).iloc[0] if pd.notna(day_temp) else None
             fig3 = go.Figure(go.Bar(x=list(bm.index.astype(str)), y=bm.values,
                                     marker_color=[BLUE_D if str(b) == str(cur_band) else BLUE_L for b in bm.index],
-                                    hovertemplate="%{x}℃ · %{y:,.0f} GJ<extra></extra>"))
+                                    text=[f"{int(n)}일" for n in bn.values], textposition="outside",
+                                    textfont=dict(size=11, color="#475569"), cliponaxis=False,
+                                    customdata=bn.values,
+                                    hovertemplate="%{x}℃ · %{y:,.0f} GJ · %{customdata}일<extra></extra>"))
+            fig3.update_yaxes(range=[0, float(bm.max()) * 1.15])
             fig3.update_xaxes(type="category")
             st.plotly_chart(style(fig3, h=320), use_container_width=True, config=cfg)
             model = build_heat_model(hb["기온"].to_numpy(float), (hb["실적"] * 1000.0).to_numpy(float)) if len(hb) >= 30 else None
