@@ -3611,6 +3611,7 @@ def _t4_rate_card(label, a, p, dark=False, bg=None, right_html=""):
 
 def run_tab4_integrated():
     from plotly.subplots import make_subplots
+    import plotly.express as px
     st.session_state["large_view_scale"] = 1.0
     st.markdown(T4_CSS, unsafe_allow_html=True)
 
@@ -3758,6 +3759,48 @@ def run_tab4_integrated():
             fig2.update_xaxes(type="category")
             fig2.update_yaxes(range=[0, float(yv.max()) * 1.18] if (len(yv) and metric == "공급량(GJ)") else None)
             st.plotly_chart(style(fig2), use_container_width=True, config=cfg)
+
+    # ── 평균기온 선택 시: 기온 매트릭스 (탭2와 동일) ──
+    if metric == "평균기온":
+        st.write("")
+        with st.container(key="t4p_matrix"):
+            st.markdown(f'<div class="t4-ptitle">🌡️ {sel_m}월 기온 매트릭스 (일별 평균기온)</div>'
+                        '<div class="t4-psub">행=일, 열=연도 · 맨 아래 행=연도별 월평균, 맨 오른쪽 열=같은 날짜 평균</div>',
+                        unsafe_allow_html=True)
+            mt = ts_abn if (ts_abn is not None and not ts_abn.empty) else None
+            if mt is None:
+                mt = hist.dropna(subset=["기온"]).assign(연도=lambda d: d["날짜"].dt.year, 월=lambda d: d["날짜"].dt.month,
+                                                      일=lambda d: d["날짜"].dt.day).rename(columns={"기온": "평균기온(℃)"})
+            y_min, y_max = int(mt["연도"].min()), int(mt["연도"].max())
+            if y_min < y_max:
+                yr_rng = st.slider("연도 범위", min_value=y_min, max_value=y_max, value=(y_min, y_max), step=1,
+                                   key="t4_mx_years")
+            else:
+                yr_rng = (y_min, y_max)
+            fd = mt[(mt["월"] == sel_m) & (mt["연도"] >= yr_rng[0]) & (mt["연도"] <= yr_rng[1])]
+            if fd.empty:
+                st.info("선택한 조건의 데이터가 없습니다.")
+            else:
+                pv = fd.pivot_table(index="일", columns="연도", values="평균기온(℃)", aggfunc="mean").reindex(list(range(1, 32)))
+                day_avg = pv.mean(axis=1)
+                pv.loc["평균"] = fd.groupby("연도")["평균기온(℃)"].mean()
+                pv.index = pv.index.astype(str)
+                pv.columns = pv.columns.astype(str)
+                pv["평균"] = day_avg.tolist() + [fd["평균기온(℃)"].mean()]
+                hv = [[f"{'선택연도 평균' if c == '평균' else c + '년'} {sel_m}월 {'월평균' if d == '평균' else d + '일'}"
+                       for c in pv.columns] for d in pv.index]
+                fig_mx = px.imshow(pv, labels=dict(x="연도", y="일", color="평균기온(℃)"), x=pv.columns, y=pv.index,
+                                   color_continuous_scale="RdBu_r", aspect="auto", text_auto=".1f")
+                fig_mx.update_layout(height=860, margin=dict(l=30, r=20, t=60, b=20), font=dict(family=HEAT_FONT),
+                                     paper_bgcolor="rgba(0,0,0,0)", coloraxis_showscale=True,
+                                     yaxis=dict(type="category", tickmode="linear", dtick=1, autorange="reversed"),
+                                     xaxis=dict(type="category", tickmode="linear", dtick=1, side="top"))
+                fig_mx.update_traces(textfont=dict(size=12), customdata=hv,
+                                     hovertemplate="<b>%{customdata}</b><br>🌡️ 평균기온: %{z:.1f}℃<extra></extra>")
+                fig_mx.add_vline(x=len(pv.columns) - 1.5, line_width=3, line_color="#0F172A")
+                fig_mx.add_hline(y=len(pv.index) - 1.5, line_width=3, line_color="#0F172A")
+                st.plotly_chart(fig_mx, use_container_width=True, config=cfg)
+                st.caption(f"{sel_m}월 기준 · 선택연도 {yr_rng[0]}~{yr_rng[1]}")
 
     st.write("")
     b1, b2 = st.columns([3, 2])
