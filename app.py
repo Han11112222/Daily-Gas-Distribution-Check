@@ -3681,9 +3681,9 @@ def run_tab4_integrated():
     km = st_m["kind"] if st_m else None
     bg_of = {"high": ABN_BG["high"], "low": ABN_BG["low"]}      # 이상고온=붉은색, 이상저온=푸른색 (탭1과 동일)
     k1, k2, k3 = st.columns(3)
-    k1.markdown(_t4_rate_card(f"일간 달성률 · {d_end:%m/%d}", a_d, p_d, dark=True, bg=bg_of.get(kd),
+    k1.markdown(_t4_rate_card(f"일간 달성률 · {d_end:%m/%d}", a_d, p_d, bg=bg_of.get(kd),
                               right_html=_t4_temp_block(f"{d_end.month}/{d_end.day} 평균기온", day_temp, st_d,
-                                                        dark=bg_of.get(kd) is None)), unsafe_allow_html=True)
+                                                        )), unsafe_allow_html=True)
     k2.markdown(_t4_rate_card(f"월간 누적 달성률 · {sel_m}월", a_m, p_m, bg=bg_of.get(km),
                               right_html=_t4_temp_block(f"{sel_m}월 1~{d_end.day}일 평균기온", mtd_temp, st_m)),
                 unsafe_allow_html=True)
