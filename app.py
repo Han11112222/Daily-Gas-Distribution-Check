@@ -3512,10 +3512,266 @@ def run_tab3_contract():
 
 
 # ==============================================================================
+# [탭 4] 통합분석 — 일일 공급량 · 계획 · 기온을 한 화면에서 (대시보드 템플릿 형식)
+#  구성: 제목/내보내기 → 지표·기간 선택 → KPI 카드 4개 → 일별 추이(좌) + 주별 막대(우) → 월별 계획 진행
+# ==============================================================================
+T4_CSS = """
+<style>
+[data-testid="stAppViewContainer"] { background: #ECECE7; }
+[data-testid="stHeader"] { background: transparent; }
+.t4-title { font-size: 2.6rem; font-weight: 800; letter-spacing: -0.02em; color: #111; margin: 0; line-height: 1.1; }
+.t4-sub { color: #6B6B66; font-size: 0.95rem; margin: 4px 0 14px 0; }
+.t4-card { background: #F5F5F2; border-radius: 18px; padding: 16px 18px; min-height: 128px;
+           box-shadow: 0 1px 0 rgba(0,0,0,0.04); }
+.t4-card.dark { background: #0B0B0B; color: #fff; }
+.t4-card .lab { font-size: 0.82rem; color: #77776F; }
+.t4-card.dark .lab { color: #C8C8C2; }
+.t4-card .val { font-size: 1.9rem; font-weight: 700; margin: 6px 0 8px 0; letter-spacing: -0.01em; }
+.t4-card .foot { font-size: 0.8rem; color: #77776F; }
+.t4-card.dark .foot { color: #C8C8C2; }
+.t4-chip { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 10px;
+           background: rgba(46,158,91,0.18); color: #2E9E5B; margin-right: 6px; }
+.t4-chip.down { background: rgba(214,69,69,0.18); color: #D64545; }
+.t4-panel { background: #F5F5F2; border-radius: 18px; padding: 14px 18px 6px 18px; }
+.t4-ptitle { font-weight: 700; font-size: 1.02rem; color: #111; }
+.t4-psub { color: #77776F; font-size: 0.8rem; margin-bottom: 4px; }
+.t4-bar-wrap { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid #E3E3DD; }
+.t4-bar-name { width: 56px; font-weight: 600; font-size: 0.9rem; }
+.t4-bar-bg { flex: 1; height: 12px; background: #E1E1DB; border-radius: 8px; overflow: hidden; }
+.t4-bar-fg { height: 100%; border-radius: 8px; background: #111; }
+.t4-bar-fg.late { background: #D64545; }
+.t4-bar-fg.future { background: #B9B9B2; }
+.t4-bar-txt { width: 300px; text-align: right; font-size: 0.82rem; color: #55554F; white-space: nowrap; }
+/* 알약(pill) 모양 선택 */
+.st-key-t4_metric div[role="radiogroup"], .st-key-t4_range div[role="radiogroup"] {
+    gap: 6px; background: #F5F5F2; padding: 4px; border-radius: 22px; width: fit-content; }
+.st-key-t4_metric label, .st-key-t4_range label { background: transparent; border-radius: 18px; padding: 4px 14px; margin: 0; }
+.st-key-t4_metric label > div:first-child, .st-key-t4_range label > div:first-child { display: none; }
+.st-key-t4_metric label:has(input:checked), .st-key-t4_range label:has(input:checked) { background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12); font-weight: 700; }
+</style>
+"""
+
+
+def _t4_card(label, value, foot_html, dark=False):
+    return (f'<div class="t4-card{" dark" if dark else ""}"><div class="lab">{label}</div>'
+            f'<div class="val">{value}</div><div class="foot">{foot_html}</div></div>')
+
+
+def _t4_chip(pct):
+    if pct is None or pd.isna(pct):
+        return ""
+    return f'<span class="t4-chip{"" if pct >= 0 else " down"}">{"↑" if pct >= 0 else "↓"} {abs(pct):.0f}%</span>'
+
+
+def run_tab4_integrated():
+    st.session_state["large_view_scale"] = 1.0
+    st.markdown(T4_CSS, unsafe_allow_html=True)
+
+    hist = load_historical_data_common()
+    if hist is None or hist.empty:
+        st.error("공급량 데이터를 읽지 못했습니다. 구글시트 연결을 확인해주세요.")
+        return
+    hist = hist.rename(columns={"일자": "날짜", "val_gj": "실적", "평균기온(℃)": "기온"})[["날짜", "실적", "기온"]].copy()
+    hist["날짜"] = pd.to_datetime(hist["날짜"]).dt.normalize()
+    hist = hist.sort_values("날짜").drop_duplicates("날짜", keep="last").reset_index(drop=True)
+    plan = load_2026_plan_data_common()
+    if plan is not None and not plan.empty:
+        plan = plan.rename(columns={"plan_gj": "계획"})[["날짜", "계획"]]
+        plan["날짜"] = pd.to_datetime(plan["날짜"]).dt.normalize()
+        data = hist.merge(plan, on="날짜", how="outer").sort_values("날짜").reset_index(drop=True)
+    else:
+        data = hist.copy()
+        data["계획"] = np.nan
+    last_day = hist["날짜"].max()
+
+    # ── 제목 / 내보내기 ──
+    h1, h2 = st.columns([5, 1])
+    with h1:
+        st.markdown('<p class="t4-title">통합분석</p>'
+                    '<p class="t4-sub">일일 공급량이 계획과 기온 속에서 어떻게 움직이는지 한눈에 봅니다 · '
+                    f'기준일 {last_day:%Y-%m-%d}</p>', unsafe_allow_html=True)
+    export_slot = h2.container()
+
+    # ── 지표 · 기간 선택 ──
+    s1, s2 = st.columns([3, 2])
+    with s1:
+        with st.container(key="t4_metric"):
+            metric = st.radio("지표", ["공급량(GJ)", "계획 달성률", "평균기온"], horizontal=True,
+                              label_visibility="collapsed", key="t4_metric_sel")
+    with s2:
+        with st.container(key="t4_range"):
+            rng_label = st.radio("기간", ["최근 4주", "최근 12주", "올해"], horizontal=True, index=1,
+                                 label_visibility="collapsed", key="t4_range_sel")
+
+    if rng_label == "최근 4주":
+        start = last_day - pd.Timedelta(days=27)
+    elif rng_label == "최근 12주":
+        start = last_day - pd.Timedelta(days=83)
+    else:
+        start = pd.Timestamp(year=last_day.year, month=1, day=1)
+    cur = data[(data["날짜"] >= start) & (data["날짜"] <= last_day)].copy()
+    cur_act = cur.dropna(subset=["실적"])
+    n_days = (last_day - start).days + 1
+    # 비교 구간: 직전 같은 길이(주 단위 선택) / 작년 같은 기간(올해 선택)
+    if rng_label == "올해":
+        p_start, p_end = start - pd.DateOffset(years=1), last_day - pd.DateOffset(years=1)
+        prev_label = "작년 같은 기간 대비"
+    else:
+        p_start, p_end = start - pd.Timedelta(days=n_days), start - pd.Timedelta(days=1)
+        prev_label = f"직전 {rng_label.replace('최근 ', '')} 대비"
+    prev = data[(data["날짜"] >= p_start) & (data["날짜"] <= p_end)].dropna(subset=["실적"])
+
+    total = float(cur_act["실적"].sum())
+    prev_total = float(prev["실적"].sum())
+    d_pct = (total / prev_total - 1) * 100 if prev_total > 0 else None
+    both = cur.dropna(subset=["실적", "계획"])
+    attain = (both["실적"].sum() / both["계획"].sum() * 100) if (not both.empty and both["계획"].sum() > 0) else None
+
+    # ── KPI 카드 4개 ──
+    best = cur_act.loc[cur_act["실적"].idxmax()] if not cur_act.empty else None
+    latest = cur_act.iloc[-1] if not cur_act.empty else None
+    avg_day = float(cur_act["실적"].mean()) if not cur_act.empty else 0.0
+    avg_t = cur_act["기온"].mean() if not cur_act.empty else np.nan
+    k1, k2, k3, k4 = st.columns(4)
+    k1.markdown(_t4_card(f"총 공급량 · {rng_label}", f"{total:,.0f}",
+                         (_t4_chip(d_pct) + prev_label) if d_pct is not None else "비교 구간 데이터 없음", dark=True),
+                unsafe_allow_html=True)
+    k2.markdown(_t4_card("최대 공급일", f"{best['실적']:,.0f}" if best is not None else "-",
+                         f"{best['날짜']:%m/%d} · 평균기온 {best['기온']:.1f}℃" if best is not None and pd.notna(best["기온"])
+                         else (f"{best['날짜']:%m/%d}" if best is not None else "")), unsafe_allow_html=True)
+    k3.markdown(_t4_card("최근일 공급량", f"{latest['실적']:,.0f}" if latest is not None else "-",
+                         (f"{latest['날짜']:%m/%d}" + (f" · 계획 대비 {latest['실적'] / latest['계획'] * 100:.1f}%"
+                                                       if pd.notna(latest.get("계획")) and latest["계획"] > 0 else ""))
+                         if latest is not None else ""), unsafe_allow_html=True)
+    k4.markdown(_t4_card("일평균 공급량", f"{avg_day:,.0f}",
+                         (f"계획 달성률 {attain:.1f}% · " if attain is not None else "") +
+                         (f"평균기온 {avg_t:.1f}℃" if pd.notna(avg_t) else "")), unsafe_allow_html=True)
+    st.write("")
+
+    # ── 차트 공통 ──
+    def style(fig, h=380):
+        fig.update_layout(height=h, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#F5F5F2",
+                          plot_bgcolor="#F5F5F2", font=dict(family=HEAT_FONT, size=12, color="#333"),
+                          showlegend=False, hovermode="x unified")
+        fig.update_xaxes(showgrid=False, linecolor="#CFCFC8")
+        fig.update_yaxes(gridcolor="#E3E3DD", zeroline=False)
+        return fig
+
+    cl, cr = st.columns([3, 2])
+
+    # 좌: 일별 추이
+    with cl:
+        titles = {"공급량(GJ)": ("일별 공급량", "실적(면)과 계획(점선), GJ"),
+                  "계획 달성률": ("일별 계획 달성률", "실적 ÷ 계획 (100% = 계획 수준)"),
+                  "평균기온": ("일별 평균기온", "올해(실선)와 과거 같은 날짜 평균(점선), ℃")}
+        st.markdown(f'<div class="t4-panel"><div class="t4-ptitle">{titles[metric][0]}</div>'
+                    f'<div class="t4-psub">{titles[metric][1]}</div></div>', unsafe_allow_html=True)
+        fig = go.Figure()
+        if metric == "공급량(GJ)":
+            fig.add_trace(go.Scatter(x=cur["날짜"], y=cur["실적"], mode="lines", name="실적", fill="tozeroy",
+                                     line=dict(color="#111", width=2), fillcolor="rgba(17,17,17,0.10)",
+                                     hovertemplate="%{y:,.0f} GJ<extra>실적</extra>"))
+            if cur["계획"].notna().any():
+                fig.add_trace(go.Scatter(x=cur["날짜"], y=cur["계획"], mode="lines", name="계획",
+                                         line=dict(color="#8A8A84", width=1.6, dash="dot"),
+                                         hovertemplate="%{y:,.0f} GJ<extra>계획</extra>"))
+        elif metric == "계획 달성률":
+            ratio = (cur["실적"] / cur["계획"] * 100).where(cur["계획"] > 0)
+            fig.add_trace(go.Scatter(x=cur["날짜"], y=ratio, mode="lines+markers", name="달성률",
+                                     line=dict(color="#111", width=2), marker=dict(size=4),
+                                     hovertemplate="%{y:.1f}%<extra>달성률</extra>"))
+            fig.add_hline(y=100, line=dict(color="#8A8A84", dash="dot"))
+        else:
+            fig.add_trace(go.Scatter(x=cur["날짜"], y=cur["기온"], mode="lines", name="올해",
+                                     line=dict(color="#111", width=2), hovertemplate="%{y:.1f}℃<extra>올해</extra>"))
+            past = hist[hist["날짜"].dt.year < last_day.year].dropna(subset=["기온"]).copy()
+            if not past.empty:
+                past["md"] = past["날짜"].dt.strftime("%m-%d")
+                avg_md = past.groupby("md")["기온"].mean()
+                clim = cur["날짜"].dt.strftime("%m-%d").map(avg_md)
+                fig.add_trace(go.Scatter(x=cur["날짜"], y=clim, mode="lines", name="과거 평균",
+                                         line=dict(color="#8A8A84", width=1.6, dash="dot"),
+                                         hovertemplate="%{y:.1f}℃<extra>과거 평균</extra>"))
+        st.plotly_chart(style(fig), use_container_width=True, config=dict(displaylogo=False))
+
+    # 우: 주별 막대 (월요일 시작, 마지막 주는 검정)
+    with cr:
+        wk = cur.copy()
+        wk["주"] = wk["날짜"] - pd.to_timedelta(wk["날짜"].dt.weekday, unit="D")
+        g = wk.groupby("주")
+        if metric == "공급량(GJ)":
+            wv = g["실적"].sum(min_count=1)
+            fmt, sub = "{:,.0f}", "주간 합계 (GJ)"
+        elif metric == "계획 달성률":
+            def _att(x):
+                b = x.dropna(subset=["실적", "계획"])
+                return b["실적"].sum() / b["계획"].sum() * 100 if (not b.empty and b["계획"].sum() > 0) else np.nan
+            wv = g.apply(_att, include_groups=False) if "include_groups" in g.apply.__code__.co_varnames else g.apply(_att)
+            fmt, sub = "{:.1f}%", "주간 실적 ÷ 계획"
+        else:
+            wv = g["기온"].mean()
+            fmt, sub = "{:.1f}℃", "주간 평균기온"
+        wv = wv.dropna()
+        st.markdown(f'<div class="t4-panel"><div class="t4-ptitle">주별 비교</div>'
+                    f'<div class="t4-psub">{sub} · 막대에 마우스를 올리면 값이 보입니다</div></div>',
+                    unsafe_allow_html=True)
+        colors = ["#7A7A74"] * len(wv)
+        if colors:
+            colors[-1] = "#0B0B0B"
+        fig2 = go.Figure(go.Bar(x=[f"{d:%m/%d}" for d in wv.index], y=wv.values, marker_color=colors,
+                                customdata=[fmt.format(v) for v in wv.values],
+                                hovertemplate="%{x} 주 · %{customdata}<extra></extra>"))
+        fig2.update_xaxes(type="category")
+        if metric == "계획 달성률":
+            fig2.add_hline(y=100, line=dict(color="#8A8A84", dash="dot"))
+        elif metric == "평균기온":
+            pass
+        st.plotly_chart(style(fig2), use_container_width=True, config=dict(displaylogo=False))
+
+    # ── 하단: 월별 계획 진행 ──
+    yr = last_day.year
+    st.markdown(f'<div class="t4-panel"><div class="t4-ptitle">{yr}년 월별 계획 진행</div>'
+                f'<div class="t4-psub">월 계획 대비 실적 누계 · 지난 달인데 계획에 못 미치면 빨간색</div></div>',
+                unsafe_allow_html=True)
+    ydata = data[data["날짜"].dt.year == yr]
+    rows_html = ""
+    for m in range(1, 13):
+        md = ydata[ydata["날짜"].dt.month == m]
+        p_sum = float(md["계획"].sum()) if md["계획"].notna().any() else 0.0
+        a_sum = float(md["실적"].sum()) if md["실적"].notna().any() else 0.0
+        month_end = pd.Timestamp(year=yr, month=m, day=1) + pd.offsets.MonthEnd(0)
+        if p_sum <= 0:
+            continue
+        pct = a_sum / p_sum * 100
+        done = month_end <= last_day
+        started = md["실적"].notna().any()
+        cls = "future" if not started else ("late" if (done and pct < 100) else "")
+        txt = (f"실적 {a_sum:,.0f} / 계획 {p_sum:,.0f} GJ · {pct:.1f}%" if started else f"계획 {p_sum:,.0f} GJ")
+        rows_html += (f'<div class="t4-bar-wrap"><div class="t4-bar-name">{m}월</div>'
+                      f'<div class="t4-bar-bg"><div class="t4-bar-fg {cls}" style="width:{min(pct, 100):.1f}%"></div></div>'
+                      f'<div class="t4-bar-txt">{txt}</div></div>')
+    if rows_html:
+        st.markdown(f'<div class="t4-panel" style="padding-top:2px;">{rows_html}</div>', unsafe_allow_html=True)
+    else:
+        st.info("계획 데이터가 없어 월별 진행을 표시할 수 없습니다. (구글시트 H·I열 확인)")
+
+    # ── 내보내기 (CSV) ──
+    out = cur[["날짜", "실적", "계획", "기온"]].rename(columns={"실적": "실적(GJ)", "계획": "계획(GJ)", "기온": "평균기온(℃)"})
+    out["달성률(%)"] = (out["실적(GJ)"] / out["계획(GJ)"] * 100).round(1).where(out["계획(GJ)"] > 0)
+    with export_slot:
+        st.write("")
+        st.download_button("⬇️ CSV 내보내기", data=out.to_csv(index=False).encode("utf-8-sig"),
+                           file_name=f"통합분석_{last_day:%Y%m%d}.csv", mime="text/csv",
+                           key="t4_export", use_container_width=True)
+    st.caption(plan_source_caption())
+
+
+# ==============================================================================
 # [메인 실행] 사이드바 네비게이션
 # ==============================================================================
 st.sidebar.title("통합 메뉴")
-menu = st.sidebar.radio("이동", ["1. 도시가스 공급실적 관리", "2. 공급량 분석", "3. 약정물량"])
+menu = st.sidebar.radio("이동", ["1. 도시가스 공급실적 관리", "2. 공급량 분석", "3. 약정물량", "4. 통합분석"])
 
 
 LARGE_VIEW_PCT = 130   # 화면 기본 확대 비율(%) — 바꾸려면 이 숫자만 수정
@@ -3586,7 +3842,7 @@ def auto_refresh_watcher():
         _check()                                                      # 구버전 Streamlit: 화면 조작 시에만 확인
 
 
-if menu in ("1. 도시가스 공급실적 관리", "2. 공급량 분석"):
+if menu in ("1. 도시가스 공급실적 관리", "2. 공급량 분석", "4. 통합분석"):
     auto_refresh_watcher()
 
 if menu == "1. 도시가스 공급실적 관리":
@@ -3595,6 +3851,8 @@ if menu == "1. 도시가스 공급실적 관리":
 elif menu == "2. 공급량 분석":
     st.session_state["large_view_scale"] = 1.0   # 2·3번 탭은 100% 유지
     run_tab2_analysis()
-else:
+elif menu == "3. 약정물량":
     st.session_state["large_view_scale"] = 1.0
     run_tab3_contract()
+else:
+    run_tab4_integrated()
