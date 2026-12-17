@@ -3547,6 +3547,7 @@ div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; bord
              box-shadow: inset 0 1px 2px rgba(15,23,42,0.06); }
 .t4-bar-p, .t4-bar-a { position: absolute; left: 0; top: 0; height: 100%; border-radius: 8px; }
 .t4-bar-p { background: linear-gradient(90deg, #E3ECFB 0%, #BFD2F2 100%); }
+.t4-bar-p.ref { background: linear-gradient(90deg, #DCE7FA 0%, #B4CBF0 100%); box-shadow: inset 0 0 0 1.5px rgba(29,78,216,0.55); }
 .t4-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.74rem; color: #64748B; margin: 2px 0 6px 0; }
 .t4-leg i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 5px; vertical-align: middle; }
 .t4-bar-txt { width: 250px; text-align: right; font-size: 0.8rem; color: #475569; white-space: nowrap; }
@@ -3742,7 +3743,7 @@ def run_tab4_integrated():
         with st.container(key="t4p_plan"):
             st.markdown(f'<div class="t4-ptitle">{yr}년 월별 계획 진행</div>'
                         '<div class="t4-leg"><span><i style="background:#C3D4F1"></i>계획</span><span><i style="background:#2563EB"></i>실적</span>'
-                        '<span><i style="background:#7DB2FF"></i>계획 초과분(색이 바뀌는 지점=계획 위치)</span><span><i style="background:#E5484D"></i>지난 달 계획 미달</span></div>',
+                        '<span><i style="background:#7DB2FF"></i>계획 초과(투명하게 겹쳐 계획 범위가 보임)</span><span><i style="background:#E5484D"></i>지난 달 계획 미달</span></div>',
                         unsafe_allow_html=True)
             ydata = data[data["날짜"].dt.year == yr]
             rows_html = ""
@@ -3763,15 +3764,15 @@ def run_tab4_integrated():
                 else:
                     late = month_end <= last_day and pct < 100
                     mk = ""
-                    if a_sum > p_sum:      # 계획까지는 파랑, 초과분은 하늘색 그라데이션
-                        cut = p_sum / a_sum * 100
-                        fill = (f"linear-gradient(90deg,#60A5FA 0%,#1D4ED8 {cut:.1f}%,"
-                                f"#A5D8FF {cut:.1f}%,#38BDF8 100%)")
+                    plan_cls = ""
+                    if a_sum > p_sum:      # 계획 초과: 실적을 반투명으로 덮어 계획 범위(테두리 칸)가 비쳐 보이게
+                        plan_cls = " ref"
+                        fill = "linear-gradient(90deg,rgba(96,165,250,0.55) 0%,rgba(29,78,216,0.55) 100%)"
                     elif late:
-                        fill = "linear-gradient(90deg,#FCA5A5 0%,#E5484D 100%)"
+                        fill = "linear-gradient(90deg,#FDE3B6 0%,#F59E0B 100%)"
                     else:
                         fill = "linear-gradient(90deg,#60A5FA 0%,#1D4ED8 100%)"
-                    layers = (f'<div class="t4-bar-p" style="width:{pw:.1f}%"></div>'
+                    layers = (f'<div class="t4-bar-p{plan_cls}" style="width:{pw:.1f}%"></div>'
                               f'<div class="t4-bar-a" style="width:{aw:.1f}%;background:{fill}"></div>{mk}')
                     txt = f"{a_sum:,.0f} / {p_sum:,.0f} GJ · {pct:.1f}%"
                 rows_html += (f'<div class="t4-bar-wrap"><div class="t4-bar-name">{m}월</div>'
@@ -3810,7 +3811,7 @@ def run_tab4_integrated():
     dd2 = int(d_end.day)
     with cum_l, st.container(key="t4p_cum"):
         st.markdown(f'<div class="t4-ptitle">{sel_m}월 연도별 누적 공급량 · 평균기온 비교</div>'
-                    '<div class="t4-psub">막대=누적 공급량(GJ), 주황 선=평균기온(℃) · 올해는 파란색</div>', unsafe_allow_html=True)
+                    '<div class="t4-psub">막대=누적 공급량(GJ), 황색 선=평균기온(℃) · 올해는 파란색</div>', unsafe_allow_html=True)
         c1_, c2_ = st.columns([1.7, 1.0])
         use_cut = c1_.toggle(f"현재 누적일수 비교 (1~{dd2}일)", value=False, key="t4_cum_cutoff")
         show_exp = c2_.toggle("예상 실적", value=False, key="t4_cum_exp",
@@ -3854,36 +3855,35 @@ def run_tab4_integrated():
                     labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_to_date * 100:.1f}%"
             fig4 = make_subplots(specs=[[{"secondary_y": True}]])
             fig4.add_trace(go.Bar(x=xs, y=act_v, name="실적",
-                                  marker_color=[BLUE_D if y == yr else "#CBD5E6" for y in ys],
+                                  marker_color=["#2563EB" if y == yr else "#D8DBE0" for y in ys], width=0.5,
                                   hovertemplate="%{x} · %{y:,.0f} GJ<extra>실적</extra>"), secondary_y=False)
             if show_exp and cur_i is not None and rem_v > 0:
                 fig4.add_trace(go.Bar(x=xs, y=rem_arr, name="남은 기간 계획",
-                                      marker=dict(color="rgba(37,99,235,0.28)", line=dict(color=BLUE_D, width=1.2)),
+                                      width=0.5, marker=dict(color="rgba(37,99,235,0.22)", line=dict(color="#2563EB", width=1.2)),
                                       hovertemplate="남은 기간 계획 %{y:,.0f} GJ<extra></extra>"), secondary_y=False)
             fig4.add_trace(go.Scatter(x=xs, y=lab_y, mode="text", text=labels, textposition="top center",
-                                      textfont=dict(size=11, color="#334155"), hoverinfo="skip", showlegend=False),
+                                      textfont=dict(size=11, color="#5F6368"), hoverinfo="skip", showlegend=False),
                            secondary_y=False)
             if cur_i is not None and plan_month > 0 and (full_month or plan_to_date > 0):
                 pl_line = plan_month if full_month else plan_to_date
-                fig4.add_trace(go.Scatter(x=[xs[cur_i]], y=[pl_line], mode="markers",
-                                          marker=dict(symbol="line-ew", size=46, line=dict(color="#E5484D", width=3)),
-                                          hovertemplate="계획 %{y:,.0f} GJ<extra></extra>"), secondary_y=False)
+                fig4.add_shape(type="line", x0=cur_i - 0.38, x1=cur_i + 0.38, y0=pl_line, y1=pl_line,
+                               line=dict(color="#E5484D", width=2.6, dash="dot"), xref="x", yref="y")
             tmin, tmax = min(tmp_v), max(tmp_v)
             span = max(tmax - tmin, 2.0) / 0.3
             lo = tmin - 0.12 * span
             fig4.add_trace(go.Scatter(x=xs, y=tmp_v, mode="lines+markers+text", name="평균기온",
                                       text=[f"{t:.1f}℃" for t in tmp_v], textposition="top center",
-                                      textfont=dict(size=11, color="#B45309"),
-                                      line=dict(color="#F59E0B", width=2.6), marker=dict(size=8, color="#F59E0B",
-                                                                                      line=dict(color="#fff", width=1.5)),
+                                      textfont=dict(size=12, color=["#FFE9A8" if y == yr else "#B97A00" for y in ys], family=HEAT_FONT),
+                                      line=dict(color="#F5A800", width=3.2, shape="spline", smoothing=0.6),
+                                      marker=dict(size=9, color="#F5A800", line=dict(color="#fff", width=2)),
                                       hovertemplate="%{x} 평균기온 %{y:.1f}℃<extra></extra>"), secondary_y=True)
             fig4.update_yaxes(range=[0, max(max(lab_y), max(tops)) * 1.28], secondary_y=False)
             fig4.update_yaxes(range=[lo, lo + span], visible=False, showgrid=False, secondary_y=True)
-            fig4.update_layout(barmode="stack")
+            fig4.update_layout(barmode="stack", bargap=0.35)
             fig4.update_xaxes(type="category")
             st.plotly_chart(style(fig4, h=620 if show_exp else 470), use_container_width=True, config=cfg)
             if plan_month > 0 and cur_i is not None:
-                st.caption(f"{yr}년 {sel_m}월 계획 {plan_month:,.0f} GJ · 빨간 선=계획 위치"
+                st.caption(f"{yr}년 {sel_m}월 계획 {plan_month:,.0f} GJ · 빨간 점선=계획 위치"
                            + (f" · 마지막 실적일({d_end:%m/%d}) 이후 남은 계획 {rem_v:,.0f} GJ를 더한 값이 예상 실적" if show_exp else ""))
         else:
             st.info("해당 월 실적 데이터가 없습니다.")
