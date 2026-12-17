@@ -3742,7 +3742,11 @@ def run_tab4_integrated():
                     fig.add_trace(go.Scatter(x=md["날짜"], y=clim, mode="lines", name="과거 평균",
                                              line=dict(color=GREY, width=1.8, dash="dot"),
                                              hovertemplate="%{y:.1f}℃<extra>과거 평균</extra>"))
-            st.plotly_chart(style(fig), use_container_width=True, config=cfg)
+            fig = style(fig)
+            fig.update_layout(showlegend=True, margin=dict(l=6, r=6, t=42, b=6),
+                              legend=dict(orientation="h", x=0, xanchor="left", y=1.0, yanchor="bottom",
+                                          font=dict(size=12), bgcolor="rgba(0,0,0,0)"))
+            st.plotly_chart(fig, use_container_width=True, config=cfg)
 
     # ── 우: 연도별 같은 기간(1일~기준일) 비교 ──
     with cr:
