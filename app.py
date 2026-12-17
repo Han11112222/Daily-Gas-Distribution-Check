@@ -3546,7 +3546,6 @@ T4_CSS = """
 .t4-chip.down { background: rgba(229,72,77,0.14); color: #D93036; }
 .t4-card.dark .t4-chip { background: rgba(255,255,255,0.22); color: #fff; }
 .t4-tag { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 10px; margin-right: 6px; }
-.st-key-t4p_plan, .st-key-t4p_band { min-height: 500px; }
 .st-key-t4p_expsum { min-height: 660px; padding-bottom: 22px !important; }
 [data-testid="stHorizontalBlock"]:has(.st-key-t4p_expsum) { align-items: stretch; }
 [data-testid="stColumn"]:has(.st-key-t4p_expsum) div:has(.st-key-t4p_expsum), .st-key-t4p_expsum { height: 100%; }
@@ -3564,7 +3563,8 @@ div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; bord
 .t4-bar-a { top: 5px; height: 12px; }
 .t4-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.74rem; color: #64748B; margin: 2px 0 6px 0; }
 .t4-leg i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 5px; vertical-align: middle; }
-.t4-bar-txt { width: 250px; text-align: right; font-size: 0.8rem; color: #475569; white-space: nowrap; }
+.t4-bar-rate { width: 74px; text-align: right; font-weight: 800; font-size: 0.98rem; }
+.t4-bar-txt { width: 190px; text-align: right; font-size: 0.8rem; color: #475569; white-space: nowrap; }
 .t4-rank { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-top: 1px solid #EDF1F7; font-size: 0.86rem; color: #334155; }
 .t4-rank.me { background: #EAF1FF; border-radius: 10px; font-weight: 700; color: #1D4ED8; }
 .t4-rank .no { width: 22px; font-weight: 800; color: #94A3B8; }
@@ -3700,7 +3700,10 @@ def run_tab4_integrated():
         return fig
 
     cfg = dict(displaylogo=False)
-    cl, cr = st.columns([3, 2])
+    if metric == "공급량(GJ)":
+        cl, cr = st.container(), None
+    else:
+        cl, cr = st.columns([3, 2])
 
     # ── 좌: 선택월 일별 추이 ──
     with cl:
@@ -3742,48 +3745,49 @@ def run_tab4_integrated():
                     fig.add_trace(go.Scatter(x=md["날짜"], y=clim, mode="lines", name="과거 평균",
                                              line=dict(color=GREY, width=1.8, dash="dot"),
                                              hovertemplate="%{y:.1f}℃<extra>과거 평균</extra>"))
-            fig = style(fig)
+            fig = style(fig, h=540 if metric == "공급량(GJ)" else 360)
             fig.update_layout(showlegend=True, margin=dict(l=6, r=6, t=42, b=6),
                               legend=dict(orientation="h", x=0, xanchor="left", y=1.0, yanchor="bottom",
                                           font=dict(size=12), bgcolor="rgba(0,0,0,0)"))
             st.plotly_chart(fig, use_container_width=True, config=cfg)
 
+    if cr is not None:   # 평균기온 선택 시에만: 연도별 평균기온 막대 (공급량은 아래 누적 비교 그래프가 대신함)
     # ── 우: 연도별 같은 기간(1일~기준일) 비교 ──
-    with cr:
-        with st.container(key="t4p_years"):
-            dd = int(d_end.day)
-            sub = "누적 공급량 (GJ)" if metric == "공급량(GJ)" else "평균기온 (℃)"
-            st.markdown(f'<div class="t4-ptitle">연도별 {sel_m}월 1~{dd}일 비교</div>'
-                        f'<div class="t4-psub">{sub} · 올해는 진한 파랑' + (" · 황색 선=평균기온(℃)" if metric == "공급량(GJ)" else "") + '</div>', unsafe_allow_html=True)
-            hh = hist[(hist["날짜"].dt.month == sel_m) & (hist["날짜"].dt.day <= dd)]
-            g = hh.groupby(hh["날짜"].dt.year)
-            yv = (g["실적"].sum(min_count=1) if metric == "공급량(GJ)" else g["기온"].mean()).dropna()
-            yv = yv[yv.index <= yr].tail(7)
-            fmt = "{:,.0f}" if metric == "공급량(GJ)" else "{:.1f}℃"
-            fig2 = make_subplots(specs=[[{"secondary_y": True}]])
-            fig2.add_trace(go.Bar(x=[f"{int(y)}" for y in yv.index], y=yv.values,
-                                  marker_color=[BLUE_D if int(y) == yr else BLUE_L for y in yv.index],
-                                  text=[fmt.format(v) for v in yv.values], textposition="outside",
-                                  textfont=dict(size=11), cliponaxis=False,
-                                  hovertemplate="%{x}년 · %{text}<extra></extra>"), secondary_y=False)
-            if metric == "공급량(GJ)" and len(yv):
-                tv = g["기온"].mean().reindex(yv.index)
-                if tv.notna().any():
-                    tmin, tmax = float(tv.min()), float(tv.max())
-                    span = max(tmax - tmin, 2.0) / 0.3
-                    lo = tmin - 0.12 * span
-                    fig2.add_trace(go.Scatter(
-                        x=[f"{int(y)}" for y in tv.index], y=tv.values, mode="lines+markers+text", name="평균기온",
-                        text=[f"{v:.1f}℃" if pd.notna(v) else "" for v in tv.values], textposition="top center",
-                        textfont=dict(size=11, color=["#FFE9A8" if int(y) == yr else "#B97A00" for y in tv.index]),
-                        line=dict(color="#F5A800", width=3, shape="spline", smoothing=0.6),
-                        marker=dict(size=8, color="#F5A800", line=dict(color="#fff", width=1.8)),
-                        hovertemplate="%{x}년 평균기온 %{y:.1f}℃<extra></extra>"), secondary_y=True)
-                    fig2.update_yaxes(range=[lo, lo + span], visible=False, showgrid=False, secondary_y=True)
-            fig2.update_xaxes(type="category")
-            fig2.update_yaxes(range=[0, float(yv.max()) * 1.18] if (len(yv) and metric == "공급량(GJ)") else None,
-                              secondary_y=False)
-            st.plotly_chart(style(fig2), use_container_width=True, config=cfg)
+        with cr:
+            with st.container(key="t4p_years"):
+                dd = int(d_end.day)
+                sub = "누적 공급량 (GJ)" if metric == "공급량(GJ)" else "평균기온 (℃)"
+                st.markdown(f'<div class="t4-ptitle">연도별 {sel_m}월 1~{dd}일 비교</div>'
+                            f'<div class="t4-psub">{sub} · 올해는 진한 파랑' + (" · 황색 선=평균기온(℃)" if metric == "공급량(GJ)" else "") + '</div>', unsafe_allow_html=True)
+                hh = hist[(hist["날짜"].dt.month == sel_m) & (hist["날짜"].dt.day <= dd)]
+                g = hh.groupby(hh["날짜"].dt.year)
+                yv = (g["실적"].sum(min_count=1) if metric == "공급량(GJ)" else g["기온"].mean()).dropna()
+                yv = yv[yv.index <= yr].tail(7)
+                fmt = "{:,.0f}" if metric == "공급량(GJ)" else "{:.1f}℃"
+                fig2 = make_subplots(specs=[[{"secondary_y": True}]])
+                fig2.add_trace(go.Bar(x=[f"{int(y)}" for y in yv.index], y=yv.values,
+                                      marker_color=[BLUE_D if int(y) == yr else BLUE_L for y in yv.index],
+                                      text=[fmt.format(v) for v in yv.values], textposition="outside",
+                                      textfont=dict(size=11), cliponaxis=False,
+                                      hovertemplate="%{x}년 · %{text}<extra></extra>"), secondary_y=False)
+                if metric == "공급량(GJ)" and len(yv):
+                    tv = g["기온"].mean().reindex(yv.index)
+                    if tv.notna().any():
+                        tmin, tmax = float(tv.min()), float(tv.max())
+                        span = max(tmax - tmin, 2.0) / 0.3
+                        lo = tmin - 0.12 * span
+                        fig2.add_trace(go.Scatter(
+                            x=[f"{int(y)}" for y in tv.index], y=tv.values, mode="lines+markers+text", name="평균기온",
+                            text=[f"{v:.1f}℃" if pd.notna(v) else "" for v in tv.values], textposition="top center",
+                            textfont=dict(size=11, color=["#FFE9A8" if int(y) == yr else "#B97A00" for y in tv.index]),
+                            line=dict(color="#F5A800", width=3, shape="spline", smoothing=0.6),
+                            marker=dict(size=8, color="#F5A800", line=dict(color="#fff", width=1.8)),
+                            hovertemplate="%{x}년 평균기온 %{y:.1f}℃<extra></extra>"), secondary_y=True)
+                        fig2.update_yaxes(range=[lo, lo + span], visible=False, showgrid=False, secondary_y=True)
+                fig2.update_xaxes(type="category")
+                fig2.update_yaxes(range=[0, float(yv.max()) * 1.18] if (len(yv) and metric == "공급량(GJ)") else None,
+                                  secondary_y=False)
+                st.plotly_chart(style(fig2), use_container_width=True, config=cfg)
 
     def _export_csv():
         out = md[["날짜", "실적", "계획", "기온"]].rename(columns={"실적": "실적(GJ)", "계획": "계획(GJ)", "기온": "평균기온(℃)"})
@@ -3949,78 +3953,6 @@ def run_tab4_integrated():
         _export_csv()
         return
 
-    st.write("")
-    b1, b2 = st.columns([3, 2])
-
-    # ── 하단 좌: 월별 계획 진행 ──
-    with b1:
-        with st.container(key="t4p_plan"):
-            st.markdown(f'<div class="t4-ptitle">{yr}년 월별 계획 진행</div>'
-                        '<div class="t4-leg"><span><i style="background:#EEF3FB;box-shadow:inset 0 0 0 1.5px #C3D0E6"></i>계획(테두리 칸 = 100%, 칸 밖으로 나오면 초과)</span>'
-                        '<span><i style="background:linear-gradient(90deg,#60A5FA,#1D4ED8)"></i>실적</span>'
-                        ''
-                        '<span><i style="background:linear-gradient(90deg,#FDE3B6,#F59E0B)"></i>지난 달 계획 미달</span></div>',
-                        unsafe_allow_html=True)
-            ydata = data[data["날짜"].dt.year == yr]
-            rows_html = ""
-            for m in range(1, 13):
-                mm = ydata[ydata["날짜"].dt.month == m]
-                p_sum = float(mm["계획"].sum()) if mm["계획"].notna().any() else 0.0
-                if p_sum <= 0:
-                    continue
-                started = bool((mm["실적"].fillna(0) > 0).any())
-                a_sum = float(mm["실적"].sum()) if started else 0.0
-                pct = a_sum / p_sum * 100
-                month_end = pd.Timestamp(year=yr, month=m, day=1) + pd.offsets.MonthEnd(0)
-                PW = 80.0   # 계획(100%) 칸의 폭(%) — 초과분은 칸 밖으로 나옴
-                if not started:
-                    layers = '<div class="t4-bar-p"></div>'
-                    txt = f"계획 {p_sum:,.0f} GJ"
-                else:
-                    late = month_end <= last_day and pct < 100
-                    aw = min(a_sum / p_sum * PW, 99.5)
-                    if late and a_sum <= p_sum:
-                        fill = "linear-gradient(90deg,#FDE3B6 0%,#F59E0B 100%)"
-                    else:
-                        fill = "linear-gradient(90deg,#60A5FA 0%,#1D4ED8 100%)"
-                    layers = ('<div class="t4-bar-p"></div>'
-                              f'<div class="t4-bar-a" style="width:{aw:.1f}%;background:{fill}"></div>')
-                    txt = f"{a_sum:,.0f} / {p_sum:,.0f} GJ · {pct:.1f}%"
-                rows_html += (f'<div class="t4-bar-wrap"><div class="t4-bar-name">{m}월</div>'
-                              f'<div class="t4-bar-bg">{layers}</div><div class="t4-bar-txt">{txt}</div></div>')
-            if rows_html:
-                st.markdown(rows_html, unsafe_allow_html=True)
-            else:
-                st.info("계획 데이터가 없어 표시할 수 없습니다. (구글시트 H·I열 확인)")
-
-    # ── 하단 우: 기온 구간별 평균 공급량 + 1℃ 민감도 ──
-    with b2:
-        with st.container(key="t4p_band"):
-            st.markdown('<div class="t4-ptitle">기온 구간별 평균 공급량</div>'
-                        '<div class="t4-psub">전체 기간 일평균 (GJ) · 막대 위 숫자=해당 기온 구간에 들어온 일수 · 기준일 구간은 진한 파랑</div>', unsafe_allow_html=True)
-            hb = hist.dropna(subset=["실적", "기온"])
-            hb = hb[hb["실적"] > 0]
-            edges = [-30, -5, 0, 5, 10, 15, 20, 25, 50]
-            labels = ["-5↓", "-5~0", "0~5", "5~10", "10~15", "15~20", "20~25", "25↑"]
-            hb = hb.assign(구간=pd.cut(hb["기온"], bins=edges, labels=labels, right=False))
-            bm = hb.groupby("구간", observed=True)["실적"].mean()
-            bn = hb.groupby("구간", observed=True)["실적"].size().reindex(bm.index)
-            cur_band = pd.cut(pd.Series([day_temp]), bins=edges, labels=labels, right=False).iloc[0] if pd.notna(day_temp) else None
-            fig3 = go.Figure(go.Bar(x=list(bm.index.astype(str)), y=bm.values,
-                                    marker_color=[BLUE_D if str(b) == str(cur_band) else BLUE_L for b in bm.index],
-                                    text=[f"{int(n)}일" for n in bn.values], textposition="outside",
-                                    textfont=dict(size=11, color="#475569"), cliponaxis=False,
-                                    customdata=bn.values,
-                                    hovertemplate="%{x}℃ · %{y:,.0f} GJ · %{customdata}일<extra></extra>"))
-            fig3.update_yaxes(range=[0, float(bm.max()) * 1.15])
-            fig3.update_xaxes(type="category")
-            st.plotly_chart(style(fig3, h=320), use_container_width=True, config=cfg)
-            model = build_heat_model(hb["기온"].to_numpy(float), (hb["실적"] * 1000.0).to_numpy(float)) if len(hb) >= 30 else None
-            if model is not None:
-                sens = "".join(f'• {nm}℃ : 1℃ 내려가면 약 <b>{heat_band_mean(model, lo, hi) / 1000:,.0f} GJ</b> 증가<br>'
-                               for nm, lo, hi in [("0~5", 0, 5), ("5~10", 5, 10), ("10~15", 10, 15)])
-                st.markdown(f'<div class="t4-sens">{sens}</div>', unsafe_allow_html=True)
-
     # ── 최하단: 연도별 누적 공급량 · 평균기온 비교 (탭2 동일 개념) ──
     st.write("")
     cum_l, cum_r = st.columns([3, 2])
@@ -4125,6 +4057,88 @@ def run_tab4_integrated():
                 for k, v, hl in _rows) + '<div style="height:18px"></div>', unsafe_allow_html=True)
         else:
             st.info("계획 데이터가 없습니다.")
+
+    # ── 기온 구간별 평균 공급량 (월·기간 선택) ──
+    st.write("")
+    with st.container(key="t4p_band"):
+        hb0 = hist.dropna(subset=["실적", "기온"])
+        hb0 = hb0[hb0["실적"] > 0]
+        bt, bc1, bc2 = st.columns([2.6, 1.1, 1.7])
+        band_m = bc1.selectbox("월 선택", ["전체 월"] + [f"{m_}월" for m_ in range(1, 13)], index=int(sel_m))
+        band_r = bc2.radio("기간", ["최근 5년", "최근 10년", "전체"], index=1, horizontal=True, key="t4_band_rng")
+        hb = hb0
+        if band_m != "전체 월":
+            hb = hb[hb["날짜"].dt.month == int(band_m.replace("월", ""))]
+        if band_r != "전체":
+            nyr = 5 if band_r == "최근 5년" else 10
+            hb = hb[hb["날짜"].dt.year > yr - nyr]
+        bt.markdown(f'<div class="t4-ptitle">{band_m} 기온 구간별 평균 공급량 · {band_r}</div>'
+                    '<div class="t4-psub">구간별 일평균 공급량(GJ) · 막대 위 숫자=해당 기온 구간에 들어온 일수 · 기준일이 속한 구간은 진한 파랑</div>',
+                    unsafe_allow_html=True)
+        if hb.empty:
+            st.info("선택한 조건의 데이터가 없습니다.")
+        else:
+            edges = [-30, -5, 0, 5, 10, 15, 20, 25, 50]
+            labels_b = ["-5↓", "-5~0", "0~5", "5~10", "10~15", "15~20", "20~25", "25↑"]
+            hb = hb.assign(구간=pd.cut(hb["기온"], bins=edges, labels=labels_b, right=False))
+            bm = hb.groupby("구간", observed=False)["실적"].mean()
+            bn = hb.groupby("구간", observed=False)["실적"].size()
+            cur_band = pd.cut(pd.Series([day_temp]), bins=edges, labels=labels_b, right=False).iloc[0] if pd.notna(day_temp) else None
+            fig3 = go.Figure(go.Bar(
+                x=list(bm.index.astype(str)), y=bm.fillna(0).values,
+                marker_color=[BLUE_D if str(b_) == str(cur_band) else BLUE_L for b_ in bm.index],
+                text=[f"{int(n_)}일" for n_ in bn.values], textposition="outside",
+                textfont=dict(size=11, color="#475569"), cliponaxis=False, customdata=bn.values,
+                hovertemplate="%{x}℃ · %{y:,.0f} GJ · %{customdata}일<extra></extra>"))
+            fig3.update_xaxes(type="category")
+            fig3.update_yaxes(range=[0, float(bm.max()) * 1.15])
+            st.plotly_chart(style(fig3, h=380), use_container_width=True, config=cfg)
+            model = build_heat_model(hb["기온"].to_numpy(float), (hb["실적"] * 1000.0).to_numpy(float)) if len(hb) >= 30 else None
+            if model is not None:
+                sens = "".join(f'• {nm}℃ : 1℃ 내려가면 약 <b>{heat_band_mean(model, lo, hi) / 1000:,.0f} GJ</b> 증가<br>'
+                               for nm, lo, hi in [("0~5", 0, 5), ("5~10", 5, 10), ("10~15", 10, 15)])
+                st.markdown(f'<div class="t4-sens">{sens}</div>', unsafe_allow_html=True)
+
+    # ── 월별 계획 진행 (최하단) ──
+    st.write("")
+    with st.container(key="t4p_plan"):
+        st.markdown(f'<div class="t4-ptitle">{yr}년 월별 계획 진행</div>'
+                    '<div class="t4-leg"><span><i style="background:#EEF3FB;box-shadow:inset 0 0 0 1.5px #C3D0E6"></i>계획(테두리 칸 = 100%, 칸 밖으로 나오면 초과)</span>'
+                    '<span><i style="background:linear-gradient(90deg,#60A5FA,#1D4ED8)"></i>실적</span>'
+                    '<span><i style="background:linear-gradient(90deg,#FDE3B6,#F59E0B)"></i>지난 달 계획 미달</span></div>',
+                    unsafe_allow_html=True)
+        ydata = data[data["날짜"].dt.year == yr]
+        rows_html = ""
+        for m in range(1, 13):
+            mm = ydata[ydata["날짜"].dt.month == m]
+            p_sum = float(mm["계획"].sum()) if mm["계획"].notna().any() else 0.0
+            if p_sum <= 0:
+                continue
+            started = bool((mm["실적"].fillna(0) > 0).any())
+            a_sum = float(mm["실적"].sum()) if started else 0.0
+            pct = a_sum / p_sum * 100
+            month_end = pd.Timestamp(year=yr, month=m, day=1) + pd.offsets.MonthEnd(0)
+            PW = 80.0
+            if not started:
+                layers = '<div class="t4-bar-p"></div>'
+                txt, rate_html = f"계획 {p_sum:,.0f} GJ", '<span style="color:#94A3B8">-</span>'
+            else:
+                late = month_end <= last_day and pct < 100
+                aw = min(a_sum / p_sum * PW, 99.5)
+                fill = ("linear-gradient(90deg,#FDE3B6 0%,#F59E0B 100%)" if (late and a_sum <= p_sum)
+                        else "linear-gradient(90deg,#60A5FA 0%,#1D4ED8 100%)")
+                layers = ('<div class="t4-bar-p"></div>'
+                          f'<div class="t4-bar-a" style="width:{aw:.1f}%;background:{fill}"></div>')
+                txt = f"{a_sum:,.0f} / {p_sum:,.0f} GJ"
+                rc = "#1D4ED8" if pct >= 100 else ("#B45309" if late else "#475569")
+                rate_html = f'<span style="color:{rc}">{pct:.1f}%</span>'
+            rows_html += (f'<div class="t4-bar-wrap"><div class="t4-bar-name">{m}월</div>'
+                          f'<div class="t4-bar-bg">{layers}</div><div class="t4-bar-txt">{txt}</div>'
+                          f'<div class="t4-bar-rate">{rate_html}</div></div>')
+        if rows_html:
+            st.markdown(rows_html, unsafe_allow_html=True)
+        else:
+            st.info("계획 데이터가 없어 표시할 수 없습니다. (구글시트 H·I열 확인)")
 
     _export_csv()
     st.caption(plan_source_caption())
