@@ -3543,10 +3543,12 @@ div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; bord
 .t4-psub { color: #64748B; font-size: 0.8rem; margin-bottom: 2px; }
 .t4-bar-wrap { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid #EDF1F7; }
 .t4-bar-name { width: 38px; font-weight: 700; font-size: 0.88rem; color: #0F172A; }
-.t4-bar-bg { flex: 1; height: 11px; background: #E6ECF5; border-radius: 8px; overflow: hidden; }
-.t4-bar-fg { height: 100%; border-radius: 8px; background: #2563EB; }
-.t4-bar-fg.late { background: #E5484D; }
-.t4-bar-fg.future { background: #BCD0F5; }
+.t4-bar-bg { flex: 1; height: 12px; background: #EEF2F8; border-radius: 8px; overflow: hidden; position: relative; }
+.t4-bar-p, .t4-bar-a { position: absolute; left: 0; top: 0; height: 100%; border-radius: 8px; }
+.t4-bar-p { background: #C3D4F1; }
+.t4-bar-mk { position: absolute; top: 0; height: 100%; width: 2px; background: #0F172A; margin-left: -2px; }
+.t4-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.74rem; color: #64748B; margin: 2px 0 6px 0; }
+.t4-leg i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 5px; vertical-align: middle; }
 .t4-bar-txt { width: 250px; text-align: right; font-size: 0.8rem; color: #475569; white-space: nowrap; }
 .t4-rank { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-top: 1px solid #EDF1F7; font-size: 0.86rem; color: #334155; }
 .t4-rank.me { background: #EAF1FF; border-radius: 10px; font-weight: 700; color: #1D4ED8; }
@@ -3674,7 +3676,7 @@ def run_tab4_integrated():
         with st.container(key="t4p_daily"):
             if metric == "공급량(GJ)":
                 st.markdown(f'<div class="t4-ptitle">{sel_m}월 일별 공급량</div>'
-                            '<div class="t4-psub">실적(파란 면) · 계획(점선) · 평균기온(하늘색 선, 오른쪽 축)</div>',
+                            '<div class="t4-psub">실적(파란 면) · 계획(회색 점선) · 평균기온(하늘색 선)과 평년 기온(주황 점선)은 오른쪽 축</div>',
                             unsafe_allow_html=True)
                 fig = make_subplots(specs=[[{"secondary_y": True}]])
                 fig.add_trace(go.Scatter(x=md["날짜"], y=md["실적"], mode="lines", name="실적", fill="tozeroy",
@@ -3685,9 +3687,16 @@ def run_tab4_integrated():
                                              line=dict(color=GREY, width=1.8, dash="dot"),
                                              hovertemplate="%{y:,.0f} GJ<extra>계획</extra>"), secondary_y=False)
                 fig.add_trace(go.Scatter(x=md["날짜"], y=md["기온"], mode="lines", name="평균기온",
-                                         line=dict(color="#38BDF8", width=1.8),
+                                         line=dict(color="#38BDF8", width=2),
                                          hovertemplate="%{y:.1f}℃<extra>평균기온</extra>"), secondary_y=True)
-                fig.update_yaxes(showgrid=False, ticksuffix="℃", secondary_y=True)
+                _pn = hist[(hist["날짜"].dt.year < yr) & (hist["날짜"].dt.year >= yr - 7)].dropna(subset=["기온"]).copy()
+                if not _pn.empty:
+                    _pn["md"] = _pn["날짜"].dt.strftime("%m-%d")
+                    _normal = md["날짜"].dt.strftime("%m-%d").map(_pn.groupby("md")["기온"].mean())
+                    fig.add_trace(go.Scatter(x=md["날짜"], y=_normal, mode="lines", name="평년 기온",
+                                             line=dict(color="#F59E0B", width=2, dash="dot"),
+                                             hovertemplate="%{y:.1f}℃<extra>평년 기온(과거 7년 평균)</extra>"), secondary_y=True)
+                fig.update_yaxes(showgrid=False, ticksuffix="℃", tickformat=".0f", secondary_y=True)
             else:
                 st.markdown(f'<div class="t4-ptitle">{sel_m}월 일별 평균기온</div>'
                             '<div class="t4-psub">올해(파란 선)와 과거 같은 날짜 평균(점선)</div>', unsafe_allow_html=True)
@@ -3732,7 +3741,8 @@ def run_tab4_integrated():
     with b1:
         with st.container(key="t4p_plan"):
             st.markdown(f'<div class="t4-ptitle">{yr}년 월별 계획 진행</div>'
-                        '<div class="t4-psub">월 계획 대비 실적 · 지난 달인데 계획에 못 미치면 빨간색</div>',
+                        '<div class="t4-leg"><span><i style="background:#C3D4F1"></i>계획</span><span><i style="background:#2563EB"></i>실적</span>'
+                        '<span><i style="background:#7DB2FF"></i>계획 초과분(검은 선=계획 위치)</span><span><i style="background:#E5484D"></i>지난 달 계획 미달</span></div>',
                         unsafe_allow_html=True)
             ydata = data[data["날짜"].dt.year == yr]
             rows_html = ""
@@ -3745,11 +3755,24 @@ def run_tab4_integrated():
                 a_sum = float(mm["실적"].sum()) if started else 0.0
                 pct = a_sum / p_sum * 100
                 month_end = pd.Timestamp(year=yr, month=m, day=1) + pd.offsets.MonthEnd(0)
-                cls = "future" if not started else ("late" if (month_end <= last_day and pct < 100) else "")
-                txt = f"{a_sum:,.0f} / {p_sum:,.0f} GJ · {pct:.1f}%" if started else f"계획 {p_sum:,.0f} GJ"
+                scale = max(a_sum, p_sum)
+                pw, aw = p_sum / scale * 100, a_sum / scale * 100
+                if not started:
+                    layers = f'<div class="t4-bar-p" style="width:{pw:.1f}%"></div>'
+                    txt = f"계획 {p_sum:,.0f} GJ"
+                else:
+                    late = month_end <= last_day and pct < 100
+                    if a_sum > p_sum:      # 초과분은 밝은 파랑 + 계획 위치 표시선
+                        fill = f"linear-gradient(90deg,#2563EB {p_sum / a_sum * 100:.1f}%,#7DB2FF {p_sum / a_sum * 100:.1f}%)"
+                        mk = f'<div class="t4-bar-mk" style="left:{pw:.1f}%"></div>'
+                    else:
+                        fill = "#E5484D" if late else "#2563EB"
+                        mk = ""
+                    layers = (f'<div class="t4-bar-p" style="width:{pw:.1f}%"></div>'
+                              f'<div class="t4-bar-a" style="width:{aw:.1f}%;background:{fill}"></div>{mk}')
+                    txt = f"{a_sum:,.0f} / {p_sum:,.0f} GJ · {pct:.1f}%"
                 rows_html += (f'<div class="t4-bar-wrap"><div class="t4-bar-name">{m}월</div>'
-                              f'<div class="t4-bar-bg"><div class="t4-bar-fg {cls}" style="width:{min(pct, 100):.1f}%"></div></div>'
-                              f'<div class="t4-bar-txt">{txt}</div></div>')
+                              f'<div class="t4-bar-bg">{layers}</div><div class="t4-bar-txt">{txt}</div></div>')
             if rows_html:
                 st.markdown(rows_html, unsafe_allow_html=True)
             else:
@@ -3791,6 +3814,87 @@ def run_tab4_integrated():
                 rk += (f'<div class="t4-rank{me}"><span class="no">{i}</span><span class="d">{r["날짜"]:%Y-%m-%d}{tt}</span>'
                        f'<span>{r["실적"]:,.0f} GJ</span></div>')
             st.markdown(rk or "데이터가 없습니다.", unsafe_allow_html=True)
+
+
+    # ── 최하단: 연도별 누적 공급량 · 평균기온 비교 (탭2 동일 개념) ──
+    st.write("")
+    with st.container(key="t4p_cum"):
+        ct, c1_, c2_ = st.columns([3, 1.6, 1.0])
+        dd2 = int(d_end.day)
+        ct.markdown(f'<div class="t4-ptitle">{sel_m}월 연도별 누적 공급량 · 평균기온 비교</div>'
+                    '<div class="t4-psub">막대=누적 공급량(GJ), 주황 선=평균기온(℃) · 올해는 파란색</div>', unsafe_allow_html=True)
+        use_cut = c1_.toggle(f"현재 누적일수 비교 (1~{dd2}일)", value=False, key="t4_cum_cutoff")
+        show_exp = c2_.toggle("예상 실적", value=False, key="t4_cum_exp",
+                              help="마지막 실적일 이후 남은 기간은 일일 계획량을 그대로 더한 월말 예상치입니다.")
+        full_month = (not use_cut) or show_exp
+        st.caption(f"집계 기간: {sel_m}월 " + ("월말까지(월 전체)" if full_month else f"1~{dd2}일"))
+        rows = []
+        for y in range(yr - 5, yr + 1):
+            sb = hist[(hist["날짜"].dt.year == y) & (hist["날짜"].dt.month == sel_m)]
+            if not full_month:
+                sb = sb[sb["날짜"].dt.day <= dd2]
+            sb = sb[sb["실적"] > 0]
+            if sb.empty:
+                continue
+            rows.append((y, float(sb["실적"].sum()), float(sb["기온"].mean())))
+        if rows:
+            ys = [r[0] for r in rows]
+            xs = [f"{y}년" for y in ys]
+            act_v = [r[1] for r in rows]
+            tmp_v = [r[2] for r in rows]
+            pm = data[(data["날짜"].dt.year == yr) & (data["날짜"].dt.month == sel_m)]
+            plan_month = float(pm["계획"].sum()) if pm["계획"].notna().any() else 0.0
+            plan_to_date = float(pm.loc[pm["날짜"] <= d_end, "계획"].sum()) if plan_month > 0 else 0.0
+            rem_v = float(pm.loc[pm["날짜"] > d_end, "계획"].sum()) if plan_month > 0 else 0.0
+            tops = list(act_v)
+            labels = [f"{v:,.0f}" for v in act_v]
+            cur_i = ys.index(yr) if yr in ys else None
+            rem_arr = [0.0] * len(ys)
+            if cur_i is not None and plan_month > 0:
+                a_cur = act_v[cur_i]
+                if show_exp:
+                    rem_arr[cur_i] = rem_v
+                    tops[cur_i] = a_cur + rem_v
+                    labels[cur_i] = f"예상 {a_cur + rem_v:,.0f}<br>계획대비 {(a_cur + rem_v) / plan_month * 100:.1f}%"
+                elif full_month:
+                    labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_month * 100:.1f}%"
+                elif plan_to_date > 0:
+                    labels[cur_i] = f"{a_cur:,.0f}<br>계획대비 {a_cur / plan_to_date * 100:.1f}%"
+            fig4 = make_subplots(specs=[[{"secondary_y": True}]])
+            fig4.add_trace(go.Bar(x=xs, y=act_v, name="실적",
+                                  marker_color=[BLUE_D if y == yr else "#CBD5E6" for y in ys],
+                                  hovertemplate="%{x} · %{y:,.0f} GJ<extra>실적</extra>"), secondary_y=False)
+            if show_exp and cur_i is not None and rem_v > 0:
+                fig4.add_trace(go.Bar(x=xs, y=rem_arr, name="남은 기간 계획",
+                                      marker=dict(color="rgba(37,99,235,0.28)", line=dict(color=BLUE_D, width=1.2)),
+                                      hovertemplate="남은 기간 계획 %{y:,.0f} GJ<extra></extra>"), secondary_y=False)
+            fig4.add_trace(go.Scatter(x=xs, y=tops, mode="text", text=labels, textposition="top center",
+                                      textfont=dict(size=11, color="#334155"), hoverinfo="skip", showlegend=False),
+                           secondary_y=False)
+            if cur_i is not None and plan_month > 0 and (full_month or plan_to_date > 0):
+                pl_line = plan_month if full_month else plan_to_date
+                fig4.add_trace(go.Scatter(x=[xs[cur_i]], y=[pl_line], mode="markers",
+                                          marker=dict(symbol="line-ew", size=46, line=dict(color="#E5484D", width=3)),
+                                          hovertemplate="계획 %{y:,.0f} GJ<extra></extra>"), secondary_y=False)
+            tmin, tmax = min(tmp_v), max(tmp_v)
+            span = max(tmax - tmin, 2.0) / 0.3
+            lo = tmin - 0.12 * span
+            fig4.add_trace(go.Scatter(x=xs, y=tmp_v, mode="lines+markers+text", name="평균기온",
+                                      text=[f"{t:.1f}℃" for t in tmp_v], textposition="top center",
+                                      textfont=dict(size=11, color="#B45309"),
+                                      line=dict(color="#F59E0B", width=2.6), marker=dict(size=8, color="#F59E0B",
+                                                                                      line=dict(color="#fff", width=1.5)),
+                                      hovertemplate="%{x} 평균기온 %{y:.1f}℃<extra></extra>"), secondary_y=True)
+            fig4.update_yaxes(range=[0, max(tops) * 1.3], secondary_y=False)
+            fig4.update_yaxes(range=[lo, lo + span], visible=False, showgrid=False, secondary_y=True)
+            fig4.update_layout(barmode="stack")
+            fig4.update_xaxes(type="category")
+            st.plotly_chart(style(fig4, h=420), use_container_width=True, config=cfg)
+            if plan_month > 0 and cur_i is not None:
+                st.caption(f"{yr}년 {sel_m}월 계획 {plan_month:,.0f} GJ · 빨간 선=계획 위치"
+                           + (f" · 마지막 실적일({d_end:%m/%d}) 이후 남은 계획 {rem_v:,.0f} GJ를 더한 값이 예상 실적" if show_exp else ""))
+        else:
+            st.info("해당 월 실적 데이터가 없습니다.")
 
     # ── 내보내기 (CSV) ──
     out = md[["날짜", "실적", "계획", "기온"]].rename(columns={"실적": "실적(GJ)", "계획": "계획(GJ)", "기온": "평균기온(℃)"})
