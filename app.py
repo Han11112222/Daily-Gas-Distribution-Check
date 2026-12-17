@@ -4003,11 +4003,12 @@ def run_tab4_integrated():
             lab_y = list(tops)      # 글자는 항상 막대(예상 포함) 맨 위에
             fig4 = make_subplots(specs=[[{"secondary_y": True}]])
             fig4.add_trace(go.Bar(x=xs, y=act_v, name="실적",
-                                  marker_color=["#2563EB" if y == yr else "#D8DBE0" for y in ys], width=0.5,
+                                  marker=dict(color=["rgba(37,99,235,0.38)" if y == yr else "#D8DBE0" for y in ys],
+                                              line=dict(color=["#2563EB" if y == yr else "rgba(0,0,0,0)" for y in ys], width=1.8)), width=0.5,
                                   hovertemplate="%{x} · %{y:,.0f} GJ<extra>실적</extra>"), secondary_y=False)
             if show_exp and cur_i is not None and rem_v > 0:
                 fig4.add_trace(go.Bar(x=xs, y=rem_arr, name="남은 기간 계획",
-                                      width=0.5, marker=dict(color="rgba(37,99,235,0.22)", line=dict(color="#2563EB", width=1.2)),
+                                      width=0.5, marker=dict(color="rgba(37,99,235,0.10)", line=dict(color="#2563EB", width=1.2)),
                                       hovertemplate="남은 기간 계획 %{y:,.0f} GJ<extra></extra>"), secondary_y=False)
             fig4.add_trace(go.Scatter(x=xs, y=lab_y, mode="text", text=labels, textposition="top center",
                                       textfont=dict(size=11, color="#5F6368"), hoverinfo="skip", showlegend=False),
@@ -4023,7 +4024,7 @@ def run_tab4_integrated():
             lo = tmin - 0.12 * span
             fig4.add_trace(go.Scatter(x=xs, y=tmp_v, mode="lines+markers+text", name="평균기온",
                                       text=[f"{t:.1f}℃" for t in tmp_v], textposition="top center",
-                                      textfont=dict(size=12, color=["#FFE9A8" if y == yr else "#B97A00" for y in ys], family=HEAT_FONT),
+                                      textfont=dict(size=12, color="#B97A00", family=HEAT_FONT),
                                       line=dict(color="#F5A800", width=3.2, shape="spline", smoothing=0.6),
                                       marker=dict(size=9, color="#F5A800", line=dict(color="#fff", width=2)),
                                       hovertemplate="%{x} 평균기온 %{y:.1f}℃<extra></extra>"), secondary_y=True)
