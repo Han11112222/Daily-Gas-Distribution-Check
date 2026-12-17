@@ -4097,7 +4097,7 @@ def run_tab4_integrated():
                      (f"현재 누적 실적 (1~{dd2}일)", f"{_act:,.0f} GJ", False),
                      ("같은 기간 계획 대비", f"{_act / _ptd * 100:.1f}%" if _ptd > 0 else "-", False),
                      ("남은 기간 계획", f"{_rem:,.0f} GJ", False),
-                     ("월말 예상 실적", f"{_exp:,.0f} GJ", True),
+                     ("월말 예상 실적 <span style=\"font-weight:400;font-size:0.78rem;opacity:.8\">(남은기간 100% 달성시)</span>", f"{_exp:,.0f} GJ", True),
                      ("예상 계획 달성률", f"{_exp / _plan * 100:.1f}%", True)]
             st.markdown("".join(
                 f'<div class="t4-rank{" me" if hl else ""}"><span class="d">{k}</span><span>{v}</span></div>'
