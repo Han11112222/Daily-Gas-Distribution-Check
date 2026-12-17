@@ -3537,17 +3537,17 @@ T4_CSS = """
 .t4-chip.down { background: rgba(229,72,77,0.14); color: #D93036; }
 .t4-card.dark .t4-chip { background: rgba(255,255,255,0.22); color: #fff; }
 .t4-tag { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 10px; margin-right: 6px; }
+.st-key-t4p_plan, .st-key-t4p_band { min-height: 600px; }
 div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; border-radius: 18px; padding: 16px 18px 8px 18px;
            box-shadow: 0 2px 8px rgba(30,64,175,0.05); }
 .t4-ptitle { font-weight: 700; font-size: 1.02rem; color: #0F172A; }
 .t4-psub { color: #64748B; font-size: 0.8rem; margin-bottom: 2px; }
-.t4-bar-wrap { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid #EDF1F7; }
+.t4-bar-wrap { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #EDF1F7; }
 .t4-bar-name { width: 38px; font-weight: 700; font-size: 0.88rem; color: #0F172A; }
-.t4-bar-bg { flex: 1; height: 14px; background: #EEF2F8; border-radius: 9px; overflow: hidden; position: relative;
-             box-shadow: inset 0 1px 2px rgba(15,23,42,0.06); }
-.t4-bar-p, .t4-bar-a { position: absolute; left: 0; top: 0; height: 100%; border-radius: 8px; }
-.t4-bar-p { background: linear-gradient(90deg, #E3ECFB 0%, #BFD2F2 100%); }
-.t4-bar-p.ref { background: linear-gradient(90deg, #DCE7FA 0%, #B4CBF0 100%); box-shadow: inset 0 0 0 1.5px rgba(29,78,216,0.55); }
+.t4-bar-bg { flex: 1; height: 22px; background: #F1F5FB; border-radius: 11px; overflow: hidden; position: relative; }
+.t4-bar-p, .t4-bar-a { position: absolute; left: 0; height: 7px; border-radius: 4px; }
+.t4-bar-p { top: 3px; background: linear-gradient(90deg, #C9D6EC 0%, #9FB4D8 100%); }
+.t4-bar-a { top: 12px; height: 8px; }
 .t4-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.74rem; color: #64748B; margin: 2px 0 6px 0; }
 .t4-leg i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 5px; vertical-align: middle; }
 .t4-bar-txt { width: 250px; text-align: right; font-size: 0.8rem; color: #475569; white-space: nowrap; }
@@ -3742,8 +3742,10 @@ def run_tab4_integrated():
     with b1:
         with st.container(key="t4p_plan"):
             st.markdown(f'<div class="t4-ptitle">{yr}년 월별 계획 진행</div>'
-                        '<div class="t4-leg"><span><i style="background:#C3D4F1"></i>계획</span><span><i style="background:#2563EB"></i>실적</span>'
-                        '<span><i style="background:#7DB2FF"></i>계획 초과(투명하게 겹쳐 계획 범위가 보임)</span><span><i style="background:#E5484D"></i>지난 달 계획 미달</span></div>',
+                        '<div class="t4-leg"><span><i style="background:linear-gradient(90deg,#C9D6EC,#9FB4D8)"></i>계획(위 얇은 막대)</span>'
+                        '<span><i style="background:linear-gradient(90deg,#60A5FA,#1D4ED8)"></i>실적(아래 막대)</span>'
+                        '<span><i style="background:linear-gradient(90deg,#BAE6FD,#38BDF8)"></i>계획 초과분</span>'
+                        '<span><i style="background:linear-gradient(90deg,#FDE3B6,#F59E0B)"></i>지난 달 계획 미달</span></div>',
                         unsafe_allow_html=True)
             ydata = data[data["날짜"].dt.year == yr]
             rows_html = ""
@@ -3765,9 +3767,10 @@ def run_tab4_integrated():
                     late = month_end <= last_day and pct < 100
                     mk = ""
                     plan_cls = ""
-                    if a_sum > p_sum:      # 계획 초과: 실적을 반투명으로 덮어 계획 범위(테두리 칸)가 비쳐 보이게
-                        plan_cls = " ref"
-                        fill = "linear-gradient(90deg,rgba(96,165,250,0.55) 0%,rgba(29,78,216,0.55) 100%)"
+                    if a_sum > p_sum:      # 계획 초과: 계획 위치까지는 파랑, 초과분은 하늘색 (계획은 위 얇은 막대로 항상 표시)
+                        cut = p_sum / a_sum * 100
+                        fill = (f"linear-gradient(90deg,#60A5FA 0%,#1D4ED8 {cut:.1f}%,"
+                                f"#BAE6FD {cut:.1f}%,#38BDF8 100%)")
                     elif late:
                         fill = "linear-gradient(90deg,#FDE3B6 0%,#F59E0B 100%)"
                     else:
@@ -3798,7 +3801,7 @@ def run_tab4_integrated():
                                     marker_color=[BLUE_D if str(b) == str(cur_band) else BLUE_L for b in bm.index],
                                     hovertemplate="%{x}℃ · %{y:,.0f} GJ<extra></extra>"))
             fig3.update_xaxes(type="category")
-            st.plotly_chart(style(fig3, h=230), use_container_width=True, config=cfg)
+            st.plotly_chart(style(fig3, h=400), use_container_width=True, config=cfg)
             model = build_heat_model(hb["기온"].to_numpy(float), (hb["실적"] * 1000.0).to_numpy(float)) if len(hb) >= 30 else None
             if model is not None:
                 sens = "".join(f'• {nm}℃ : 1℃ 내려가면 약 <b>{heat_band_mean(model, lo, hi) / 1000:,.0f} GJ</b> 증가<br>'
