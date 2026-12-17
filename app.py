@@ -3518,7 +3518,7 @@ def run_tab3_contract():
 # ==============================================================================
 T4_CSS = """
 <style>
-[data-testid="stAppViewContainer"] { background: #E9EEF6; }
+[data-testid="stAppViewContainer"] { background: #C9D4E6; }
 [data-testid="stHeader"] { background: transparent; }
 .t4-title { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; color: #0F172A; margin: 0; line-height: 1.15; }
 .t4-sub { color: #64748B; font-size: 0.95rem; margin: 4px 0 14px 0; }
@@ -3570,7 +3570,7 @@ div[class*="st-key-t4p_"] { background: #FFFFFF; border: 1px solid #E1E8F2; bord
 .t4-rank .no { width: 22px; font-weight: 800; color: #94A3B8; }
 .t4-rank.me .no { color: #2563EB; }
 .t4-rank .d { flex: 1; }
-.t4-sens { font-size: 0.8rem; color: #475569; line-height: 1.7; border-top: 1px solid #EDF1F7; padding-top: 6px; margin-top: 2px; }
+.t4-sens { font-size: 0.8rem; color: #475569; line-height: 1.7; border-top: 1px solid #EDF1F7; padding: 8px 0 14px; margin-top: 2px; }
 /* 알약(pill) 선택 */
 .st-key-t4_metric div[role="radiogroup"] { gap: 4px; background: #FFFFFF; padding: 4px; border-radius: 22px; width: fit-content;
     border: 1px solid #E1E8F2; }
@@ -4102,7 +4102,7 @@ def run_tab4_integrated():
             if model is not None:
                 sens = "".join(f'• {nm}℃ : 1℃ 내려가면 약 <b>{heat_band_mean(model, lo, hi) / 1000:,.0f} GJ</b> 증가<br>'
                                for nm, lo, hi in [("0~5", 0, 5), ("5~10", 5, 10), ("10~15", 10, 15)])
-                st.markdown(f'<div class="t4-sens">{sens}</div>', unsafe_allow_html=True)
+                st.markdown(f'<div class="t4-sens">{sens}</div><div style="height:14px"></div>', unsafe_allow_html=True)
 
     # ── 월별 계획 진행 (최하단) ──
     st.write("")
